@@ -178,8 +178,9 @@ packaged app.
     with the chosen visibility (`gh repo create <name> --private|--public
     --source . --push`), then tag the version (`git tag v0.1.0 && git push
     origin v0.1.0`). The release workflow builds every platform natively
-    and publishes the release; watch it (`gh run watch` in the background)
-    and fix failures, then check the release's files. Without a repository,
+    and publishes the release (about 18 minutes); watch it (`gh run watch`
+    in the background) and fix failures, then download and check the
+    release's files (packaging.md, "Releasing a version"). Without a repository,
     the packages in `dist/` are the deliverable.
 16. **Hand over:** replace `__FEATURES__` in the README with the real
     features list; report the folder, how to run, what works, which plan

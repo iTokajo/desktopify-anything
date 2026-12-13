@@ -168,6 +168,26 @@ Actions tab ("Run workflow" builds without publishing):
 - `release`: collects everything, writes `SHA256SUMS.txt`, and publishes the
   release with `gh release create --generate-notes`.
 
+Releasing a version:
+
+1. Set `version` in `Cargo.toml`, then `cargo update -p <crate>` so
+   `Cargo.lock` matches (the workflow builds with `--locked`; never edit
+   versions in the lockfile with a text replace, it changes other crates
+   with the same version too).
+2. Commit and push, then `git tag v<version> && git push origin v<version>`.
+3. Watch the run (`gh run watch <id> --exit-status` in the background), then
+   download the release (`gh release download v<version>`) and check it:
+   `shasum -a 256 -c SHA256SUMS.txt`, the macOS bundle has its libraries
+   and no Homebrew paths, the Linux tarball has `lib/`, the PKGBUILD's
+   checksum matches the source tarball.
+
+Tested end to end on a private repository: all jobs pass (about 18 minutes;
+the Arch and Windows jobs are the slowest) and the release holds the macOS,
+Linux and Windows packages, the Arch package, PKGBUILD, SRCINFO, source
+tarball and checksums. Keep the actions on their current major versions
+(GitHub deprecates old Node runtimes; `actionlint` and the run's
+annotations say when).
+
 Intel Macs need an extra job on an Intel macOS runner (GitHub's labels
 change; check the current one) or a `--universal` build when nothing is
 bundled. Check a new workflow with `actionlint` before pushing, then push a
