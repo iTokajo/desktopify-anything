@@ -8,14 +8,18 @@ Ask Claude for something like *"make a desktop app for Hacker News"* or *"deskto
 walks it through:
 
 1. **Recon.** Find the site's JSON endpoints and auth with the browser tools.
-2. **Scaffold.** Generate a working app from `template/` (it builds, has tests, and runs a `--demo` mode).
-3. **Map.** Turn the site's screens into the app's page model (sections of items in grids, shelves or lists).
-4. **Build.** Implement the API client, sign-in, and desktop extras (media keys, notifications, badges).
-5. **Verify.** Look at it running, then package for all three platforms.
+2. **Design capture.** Take the site's colors, fonts, density and layout, so the app looks like the site's own
+   desktop app.
+3. **Scaffold.** Generate a working app from `template/` (it builds, has tests, and runs a `--demo` mode).
+4. **Map.** Turn the site's screens into the app's page model (sections of items in grids, shelves or lists).
+5. **Build.** Implement the API client, sign-in, and desktop extras (media keys, notifications, badges).
+6. **Verify.** Look at it running, then package for all three platforms.
 
 ## What a generated app has
 
-- Native window with sidebar navigation, search, back stack with cached pages, and infinite scroll
+- A UI themed after the site: design tokens for colors, fonts, radii and density, top-tab or sidebar
+  navigation, and light or dark widget styles
+- Native window with navigation, search, back stack with cached pages, and infinite scroll
 - Grid, shelf and list layouts with per-section image shapes; text-only rows for posts and links
 - Detail pages with an "Open in browser" fallback
 - Image downloader that crops and scales to display size, with a disk cache
@@ -52,7 +56,7 @@ Then fill in `src/api.rs` (see [references/recon.md](references/recon.md)).
 | `SKILL.md` | The workflow and rules Claude follows |
 | `scripts/new-project.sh` | Scaffolder |
 | `template/` | The starter app |
-| `references/` | Recon, architecture, libraries, recipes, packaging |
+| `references/` | Recon, design, architecture, libraries, recipes, packaging |
 
 ## Notes
 

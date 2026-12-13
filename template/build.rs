@@ -14,6 +14,9 @@ fn main() {
         }
     }
 
+    // Widget style for LineEdit/Button/ListView scrollbars: match the site's
+    // scheme ("fluent-dark" or "fluent-light"; also "cupertino-*", "material-*",
+    // "cosmic-*" if they fit the site better). Keep in step with Theme in app.slint.
     let config = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
     slint_build::compile_with_config("ui/app.slint", config).expect("Slint build failed");
 }

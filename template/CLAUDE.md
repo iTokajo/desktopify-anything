@@ -15,6 +15,10 @@ Native desktop client for __SITE_URL__ in Rust + Slint (software renderer). Made
 
 ## Rules
 
+- The UI is inspired by __SITE_URL__: colors, type, density and layout come from the site
+  (`Theme` in `ui/app.slint`, style in `build.rs`; see the skill's `references/design.md`).
+  Compare with the site's screenshots in `docs/design/` after UI changes. No logos or copied artwork.
+
 - Never block the UI thread: network/disk on `std::thread::spawn`, results back via `with_app`.
 - Check the `epoch` counter before applying async results.
 - No async runtime, no webview. New dependencies only when the std library + ureq can't do it.

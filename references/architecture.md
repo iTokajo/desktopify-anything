@@ -62,7 +62,10 @@ without it. ureq timeouts (connect 10 s, body 30 s) bound every call.
 Slint 1.19 notes: `ScrollView`/`ListView`/`Flickable` use `content-x/y`,
 `content-width/height` (`viewport-*` is deprecated). A wrapped `Text` that
 isn't in a layout sizes its height to its width, so the row can measure it.
-Children referenced by id can't be inside `if`.
+Children referenced by id can't be inside `if`. Edition 2024 reserves `gen`
+as a keyword (the template's counter is `epoch`). The ListView also checks for
+paging on `content-height`/`visible-height` changes, so a short first page that
+fits the window still loads the next part.
 
 ## Window
 

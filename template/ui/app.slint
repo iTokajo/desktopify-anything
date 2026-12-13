@@ -41,18 +41,41 @@ export struct NavData {
     icon: string,
 }
 
+// Design tokens. Fill these from the website being desktopified (see the
+// skill's references/design.md): the app should feel like the site's own
+// desktop app. Light sites: also set the widget style in build.rs.
 export global Theme {
-    out property <color> bg: #111214;
-    out property <color> panel: #18191c;
-    out property <color> raised: #24262a;
+    // Colors
+    out property <color> bg: #111214;          // page background
+    out property <color> panel: #18191c;       // sidebar, dialogs, status bar
+    out property <color> bar-bg: #111214;      // top bar (sites often have a colored header)
+    out property <color> bar-text: #eceef1;
+    out property <color> raised: #24262a;      // selected nav entry, image placeholders
     out property <color> hover: #2d3035;
+    out property <color> border: #2d3035;
     out property <color> text: #eceef1;
-    out property <color> dim: #9aa0a8;
-    out property <color> accent: #6e8bff;
+    out property <color> dim: #9aa0a8;         // secondary text
+    out property <color> accent: #6e8bff;      // links, selection, progress
+    out property <color> card-bg: transparent; // card background when not hovered
+    // Type ("" = the system UI font; embed a font with `import "fonts/X.ttf";`)
+    out property <string> font-family: "";
+    out property <length> font-size: 14px;
+    out property <length> title-size: 15px;    // item titles in lists
+    out property <int> heading-weight: 700;
+    // Shape and density
+    out property <length> radius: 10px;        // cards, rows, nav entries
+    out property <length> image-radius: 8px;
+    out property <bool> card-border: false;    // bordered cards instead of flat ones
     out property <length> card-width: 224px;
     // Card height = image height + this (title, two text lines, padding).
     out property <length> card-text-height: 96px;
     out property <length> gap: 12px;
+    out property <length> list-row-height: 104px;
+    out property <length> text-row-height: 76px;
+    // Layout: the site's navigation shape.
+    out property <bool> top-nav: false;        // nav entries in the top bar instead of a sidebar
+    out property <length> sidebar-width: 210px;
+    out property <length> bar-height: 52px;
 }
 
 // 24x24 Material-style icon paths.
@@ -67,6 +90,7 @@ component IconButton inherits Rectangle {
     in property <string> icon;
     in property <bool> enabled: true;
     in property <string> label;
+    in property <color> tint: Theme.text;
     callback clicked;
     accessible-role: button;
     accessible-label: root.label;
@@ -82,7 +106,7 @@ component IconButton inherits Rectangle {
         commands: root.icon;
         viewbox-width: 24;
         viewbox-height: 24;
-        fill: root.enabled ? Theme.text : Theme.hover;
+        fill: root.enabled ? root.tint : root.tint.with-alpha(0.3);
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -94,7 +118,7 @@ component IconButton inherits Rectangle {
 // Image with a placeholder letter and an optional badge.
 component Thumb inherits Rectangle {
     in property <ItemData> item;
-    border-radius: 8px;
+    border-radius: Theme.image-radius;
     clip: true;
     background: Theme.raised;
     if !root.item.has-thumb: Text {
@@ -129,8 +153,10 @@ component Card inherits Rectangle {
     accessible-action-default => { root.open(); }
     width: Theme.card-width;
     height: (self.width - 12px) * root.aspect + Theme.card-text-height;
-    border-radius: 10px;
-    background: ta.has-hover ? Theme.panel : transparent;
+    border-radius: Theme.radius;
+    border-width: Theme.card-border ? 1px : 0px;
+    border-color: Theme.border;
+    background: ta.has-hover ? Theme.hover : Theme.card-bg;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     VerticalLayout {
         padding: 6px;
@@ -159,8 +185,10 @@ component ListRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.item.title;
     accessible-action-default => { root.open(); }
-    border-radius: 10px;
-    background: ta.has-hover ? Theme.panel : transparent;
+    border-radius: Theme.radius;
+    border-width: Theme.card-border ? 1px : 0px;
+    border-color: Theme.border;
+    background: ta.has-hover ? Theme.hover : Theme.card-bg;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     HorizontalLayout {
         padding: 6px;
@@ -172,7 +200,7 @@ component ListRow inherits Rectangle {
             Text {
                 text: root.item.title;
                 color: Theme.text;
-                font-size: 15px;
+                font-size: Theme.title-size;
                 font-weight: 600;
                 wrap: word-wrap;
                 overflow: elide;
@@ -201,7 +229,7 @@ component ContentRow inherits Rectangle {
     height: data.kind == 0 ? 48px
         : data.kind == 1 ? (Theme.card-width - 12px) * data.aspect + Theme.card-text-height + 8px
         : data.kind == 2 ? ceil(data.items.length / grid-cols) * grid-row-height
-        : data.kind == 3 ? (data.item.has-image ? 104px : 76px)
+        : data.kind == 3 ? (data.item.has-image ? Theme.list-row-height : Theme.text-row-height)
         : data.kind == 4 ? header-height
         : data.kind == 5 ? 120px
         : 64px;
@@ -213,7 +241,7 @@ component ContentRow inherits Rectangle {
         text: data.title;
         color: Theme.text;
         font-size: 20px;
-        font-weight: 700;
+        font-weight: Theme.heading-weight;
     }
 
     // 1: shelf
@@ -328,7 +356,8 @@ export component AppWindow inherits Window {
     min-width: 720px;
     min-height: 480px;
     background: Theme.bg;
-    default-font-size: 14px;
+    default-font-size: Theme.font-size;
+    default-font-family: Theme.font-family;
 
     // macOS: content extends under a transparent title bar (set in main.rs).
     in property <bool> inline-titlebar;
@@ -375,8 +404,8 @@ export component AppWindow inherits Window {
 
         HorizontalLayout {
             // ------------------------------------------------------ sidebar
-            Rectangle {
-                width: 210px;
+            if !Theme.top-nav: Rectangle {
+                width: Theme.sidebar-width;
                 background: Theme.panel;
                 TouchArea {
                     moved => { if (self.pressed && root.inline-titlebar) { root.drag-window(); } }
@@ -399,7 +428,7 @@ export component AppWindow inherits Window {
                     }
                     for n[i] in root.nav: Rectangle {
                         height: 38px;
-                        border-radius: 8px;
+                        border-radius: Theme.radius;
                         accessible-role: button;
                         accessible-label: n.label;
                         accessible-action-default => { root.navigate(i); }
@@ -433,29 +462,60 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 // Top bar; empty space drags the window when the title bar is hidden.
                 Rectangle {
-                    height: root.inline-titlebar ? 52px : 52px;
+                    height: Theme.bar-height;
+                    background: Theme.bar-bg;
                     TouchArea {
                         moved => { if (self.pressed && root.inline-titlebar) { root.drag-window(); } }
                         double-clicked => { if (root.inline-titlebar) { root.toggle-maximize(); } }
                     }
                     HorizontalLayout {
-                        padding-left: 12px;
+                        // Leave room for the macOS traffic lights when there's no sidebar.
+                        padding-left: Theme.top-nav && root.inline-titlebar ? 80px : 12px;
                         padding-right: 12px;
                         spacing: 6px;
                         alignment: stretch;
-                        IconButton { y: 10px; label: "Back"; icon: Icons.back; enabled: root.can-go-back; clicked => { root.go-back(); } }
-                        IconButton { y: 10px; label: "Reload"; icon: Icons.reload; clicked => { root.reload(); } }
+                        // Top navigation (Theme.top-nav): app name + nav entries as tabs.
+                        if Theme.top-nav: Text {
+                            text: "__APP_NAME__";
+                            color: Theme.bar-text;
+                            font-size: 17px;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                        }
+                        if Theme.top-nav: Rectangle { width: 12px; }
+                        if Theme.top-nav: HorizontalLayout {
+                            spacing: 2px;
+                            for n[i] in root.nav: Rectangle {
+                                width: tab-text.preferred-width + 20px;
+                                accessible-role: button;
+                                accessible-label: n.label;
+                                accessible-action-default => { root.navigate(i); }
+                                tta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate(i); } }
+                                tab-text := Text {
+                                    text: n.label;
+                                    color: i == root.nav-selected ? Theme.accent : tta.has-hover ? Theme.bar-text : Theme.bar-text.with-alpha(0.75);
+                                    font-weight: i == root.nav-selected ? 700 : 500;
+                                }
+                                if i == root.nav-selected: Rectangle {
+                                    y: parent.height - 3px;
+                                    height: 3px;
+                                    background: Theme.accent;
+                                }
+                            }
+                        }
+                        IconButton { y: (Theme.bar-height - 32px) / 2; tint: Theme.bar-text; label: "Back"; icon: Icons.back; enabled: root.can-go-back; clicked => { root.go-back(); } }
+                        IconButton { y: (Theme.bar-height - 32px) / 2; tint: Theme.bar-text; label: "Reload"; icon: Icons.reload; clicked => { root.reload(); } }
                         Text {
                             horizontal-stretch: 1;
-                            text: root.page-title;
-                            color: Theme.text;
+                            text: Theme.top-nav ? "" : root.page-title;
+                            color: Theme.bar-text;
                             font-size: 16px;
                             font-weight: 700;
                             vertical-alignment: center;
                             overflow: elide;
                         }
                         search-box := LineEdit {
-                            y: 8px;
+                            y: (Theme.bar-height - 36px) / 2;
                             width: 300px;
                             height: 36px;
                             placeholder-text: "Search";
@@ -464,7 +524,8 @@ export component AppWindow inherits Window {
                                 keys.focus();
                             }
                         }
-                        IconButton { y: 10px; label: "Open in browser"; icon: Icons.external; clicked => { root.open-in-browser(); } }
+                        if Theme.top-nav: IconButton { y: (Theme.bar-height - 32px) / 2; tint: Theme.bar-text; label: "About"; icon: Icons.info; clicked => { root.show-about = true; } }
+                        IconButton { y: (Theme.bar-height - 32px) / 2; tint: Theme.bar-text; label: "Open in browser"; icon: Icons.external; clicked => { root.open-in-browser(); } }
                     }
                     // Thin progress line while a page loads.
                     if root.loading: Rectangle {
@@ -476,12 +537,16 @@ export component AppWindow inherits Window {
 
                 list := ListView {
                     vertical-stretch: 1;
-                    // Ask for the next part when within ~1.5 screens of the end.
-                    changed content-y => {
+                    // Ask for the next part when within ~1.5 screens of the end,
+                    // also when a short first page doesn't fill the window.
+                    function near-end() {
                         if (-self.content-y + self.visible-height * 2.5 > self.content-height) {
                             root.load-more();
                         }
                     }
+                    changed content-y => { self.near-end(); }
+                    changed content-height => { self.near-end(); }
+                    changed visible-height => { self.near-end(); }
                     for r in root.rows: ContentRow {
                         x: 16px;
                         width: list.visible-width - 32px;

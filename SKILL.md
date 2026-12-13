@@ -19,6 +19,7 @@ Files in this skill:
 - `scripts/new-project.sh`: scaffolds a project from `template/` (placeholders, icon, build, test, first commit).
 - `template/`: the starter app. Sidebar navigation, search, back stack, paged lists (grid, shelf, list), detail pages, image cache, `--demo` mode, About dialog, macOS inline title bar, packaging scripts for all three OSes.
 - `references/recon.md`: how to find a site's API and auth. **Read before writing `api.rs`.**
+- `references/design.md`: how to capture the site's look (colors, type, layout, density) and carry it into the app. **Read before touching `ui/app.slint`.**
 - `references/architecture.md`: threading, models, UI contract, and patterns that paid off.
 - `references/libraries.md`: the crates that worked, with versions, and the ones to avoid.
 - `references/recipes.md`: sign-in (OAuth device flow, cookies, tokens), media keys, notifications, badges, tray, audio/video playback, SQLite cache, build-time secrets, clipboard.
@@ -41,7 +42,12 @@ Files in this skill:
    If a screen needs something no endpoint gives (DRM video, a canvas-only
    app, heavy anti-bot), tell the user what can't be native and why; do not
    quietly fall back to a webview.
-3. **Scaffold:**
+3. **Capture the site's design** (`references/design.md`): screenshots of
+   the main screens, plus color, font, radius and density tokens taken with
+   `javascript_tool`, and the layout shape (top tabs or sidebar, grid or
+   dense list, light or dark). The app must look like the site's own
+   desktop app, not like the template.
+4. **Scaffold:**
    ```bash
    ~/.claude/skills/desktopify-anything/scripts/new-project.sh <dir> \
        --name "<App Name>" --site-url https://<site> [--site-name "<Site>"] \
@@ -49,7 +55,7 @@ Files in this skill:
    ```
    It refuses a non-empty folder, builds, tests, and commits. If the skill is
    not installed at that path, run the script from wherever this file is.
-4. **Map the site onto the model** (`references/architecture.md`): sidebar
+5. **Map the site onto the model** (`references/architecture.md`): sidebar
    entries go in `api::NAV`; each screen is a `Route` that returns a `Page`
    of `Section`s of `Item`s. Pick `Layout::Grid` for image-led content,
    `Shelf` for horizontal rows on a home page, `List` for text-led content
@@ -57,23 +63,47 @@ Files in this skill:
    site's image shape (1.0 products/avatars/albums, 0.5625 video, 0.75
    photos); items without an image draw as text-only rows. Extend `Item`/`Page` with fields the
    site needs and render them in `ui/app.slint`.
-5. **Implement `api.rs`** with the endpoints from step 2. Keep `demo.rs`
+   **If the site isn't a feed**, keep the shell (window, sidebar, threads,
+   config, images) and add a dedicated view next to the page list instead:
+   a conversation view for chat/mail, a reader view for long text, a
+   player view for media, a table/form view for dashboards and tools. The
+   reference messaging client had a chat list plus a conversation pane, not
+   cards.
+6. **Apply the design**: set `Theme` tokens, the widget style in `build.rs`, `top-nav`,
+   fonts and icons from step 3; add the site's signature components (vote
+   column, price line, avatar header, chat bubbles) as row kinds or views.
+   Compare app and site screenshots side by side and fix the differences.
+7. **Implement `api.rs`** with the endpoints from step 2. Keep `demo.rs`
    returning the same shapes so `--demo` still exercises every screen.
-6. **Add sign-in** if the useful parts need an account (`references/recipes.md`).
+8. **Add sign-in** if the useful parts need an account (`references/recipes.md`).
    Store tokens in `Config.session` (0600 file), never in the repo.
-7. **Add what makes it a real desktop app**, as the site calls for: media
+9. **Add what makes it a real desktop app**, as the site calls for: media
    keys and Now Playing for players, notifications + dock badge for
    messaging, a tray icon for things that run in the background, keyboard
    shortcuts for everything common.
-8. **Verify, every time:** `cargo build`, `cargo test`, then run the app
-   with `--demo` *and* live, and look at it (screenshot with computer use or
-   the user). Check each screen, back navigation, search, paging, a detail
-   page, and the About dialog. Fix warnings.
-9. **Package** (`references/packaging.md`): `scripts/bundle-macos.sh`, then
+10. **Verify, every time:** `cargo build`, `cargo test`, then run the app
+   with `--demo` *and* live, and look at it. Check each screen, back
+   navigation, search, paging (scroll to the end), images, a detail page,
+   and the About dialog, and compare each screen with the site's screenshot
+   from step 3. Fix warnings. How to look at it with computer use:
+   - A bare binary isn't an "app" to computer use: wrap it in a minimal
+     `.app` (Info.plist with a test bundle id, the binary in `Contents/MacOS`),
+     `open -g` it, and request access to that bundle id. Or run
+     `scripts/bundle-macos.sh`.
+   - Background clicks arrive as accessibility actions, which plain Slint
+     `TouchArea`s ignore. Every clickable custom component gets
+     `accessible-role: button`, `accessible-label` and
+     `accessible-action-default` (the template's do); that also makes the
+     app usable with screen readers.
+   - Element indices change after every navigation: take a fresh screenshot
+     before each click, and don't batch clicks across page changes.
+   - Real images: the demo uses `demo:` placeholders; to test the image
+     path, point demo images at real URLs in a scratch copy.
+11. **Package** (`references/packaging.md`): `scripts/bundle-macos.sh`, then
    `scripts/build-docker.sh` and `scripts/package.sh` if Docker is running.
    Report which platforms were built and which were only cross-compiled
    (not run).
-10. **Hand over:** replace `__FEATURES__` in the README with the real features list; report the folder, how to run,
+12. **Hand over:** replace `__FEATURES__` in the README with the real features list; report the folder, how to run,
     what works, what's not native and why, and next steps.
 
 ## Rules for every app made with this skill
@@ -95,11 +125,13 @@ Files in this skill:
   machine (0600), no telemetry, no secrets in git (`.gitignore` covers the
   usual files), honest User-Agent unless the site requires its own client's,
   and modest request rates.
-- **Make it look like the site's kind of content, not like the template.**
-  The template is deliberately neutral (sidebar, cards, lists). Restyle
-  `Theme` (colors, sizes), choose layouts and image shapes, and add the
-  site's own screen types (a reader view, a chat view, a player, a board)
-  instead of forcing everything into cards.
+- **The UI is inspired by the website. This matters most.** Its colors,
+  type, density, navigation shape and content shapes come from the site
+  (references/design.md); the template's neutral dark look is only a
+  starting point, and leaving it unchanged is a failed build. Add the
+  site's own screen types (reader, chat, player, board) instead of forcing
+  everything into cards. Inspired by, not copied: no logos, wordmarks or
+  artwork, and an original app name and icon.
 - **Keep `--demo` working.** It is how the UI is built and checked without
   an account or network.
 - Keep Slint's `AboutSlint` attribution in the About dialog (required by
