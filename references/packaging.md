@@ -144,7 +144,10 @@ packages** (add e.g. `'mpv'` to `depends` for every library in
 (`git archive`), fills `pkgver` and the checksum into `dist/arch/PKGBUILD`,
 and runs `makepkg` (natively on Arch with `base-devel`, otherwise in an
 `archlinux:base-devel` container), writing the `.pkg.tar.zst` and
-`.SRCINFO`. With a GitHub repository the release workflow does the same and
+`.SRCINFO`. makepkg's "Package contains reference to $srcdir" warning is
+normal for Rust binaries (build paths in panic messages) and harmless.
+Verified: the package builds this way in an `archlinux:base-devel`
+container, with the version and checksum filled in. With a GitHub repository the release workflow does the same and
 attaches the source tarball, so the PKGBUILD's `source` URL works for
 anyone; publishing to the AUR is then pushing `PKGBUILD` and `.SRCINFO` to
 `ssh://aur@aur.archlinux.org/<name>.git` (the user's AUR account, only on

@@ -17,7 +17,7 @@ makepkg_here() { # runs makepkg in $OUT; as a helper user when root (makepkg ref
     # In containers (Docker, CI) pacman's download sandbox can fail
     # ("error restricting syscalls via seccomp"): turn it off there only.
     if [ -f /.dockerenv ] || [ -n "$GITHUB_ACTIONS" ] || [ -n "$container" ]; then
-      grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+      grep -qx 'DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
     fi
     pacman -Syu --noconfirm --needed archlinux-keyring >/dev/null
     id builder >/dev/null 2>&1 || useradd -m builder
