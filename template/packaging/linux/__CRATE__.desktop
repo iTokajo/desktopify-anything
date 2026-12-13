@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=__APP_NAME__
+Comment=__DESCRIPTION__
+Exec=__CRATE__
+Icon=__CRATE__
+Categories=Network;
+Terminal=false
+StartupWMClass=__CRATE__
