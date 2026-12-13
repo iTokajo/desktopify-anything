@@ -20,8 +20,8 @@ installed in `~/.claude/skills/desktopify-anything` or used from a checkout).
 
 Files in this skill:
 - `scripts/new-project.sh`: scaffolds a project from `template/` (placeholders, icon, build, test, first commit).
-- `template/`: the starter app. Sidebar or top-tab navigation, search, back stack, paged lists (grid, shelf, list, full-width post feed), detail pages, lazy image loading with bounded memory, `--demo` mode, About dialog, macOS inline title bar, `scripts/dev-app.sh` for testing, and packaging scripts that bundle native libraries for all three OSes.
-- `template/extras/`: tested optional modules; `mpv.rs` for video playback (see its README).
+- `template/`: the starter app. Sidebar or top-tab navigation, search, back stack, paged lists (grid, shelf, list, full-width post feed), detail pages, lazy image loading with bounded memory, `--demo` mode, About dialog, macOS inline title bar, `scripts/dev-app.sh` for testing, and packaging scripts that build natively on each OS and bundle native libraries (declared in `packaging/bundle.env`), plus an Arch Linux PKGBUILD.
+- `template/extras/`: tested optional modules; `mpv.rs` for video playback (see its README), and `github/release.yml`, the GitHub release workflow `--github` installs.
 - `references/interview.md`: feature inventory, the questions to ask, the plan + mockups proposal, and the approval gate.
 - `references/recon.md`: how to find a site's data, auth and terms (JSON APIs and HTML sites). **Read before writing `api.rs`.**
 - `references/design.md`: how to capture the site's look (colors, type, layout, density) and carry it into the app. **Read before touching `ui/app.slint`.**
@@ -70,13 +70,15 @@ packaged app.
 4. **Interview.** One round of AskUserQuestion (two at most), built from the
    inventory and the design capture: which features (and which first), what
    should work differently from the site (hide, fix, add), layout
-   (navigation, tabs/panes, density, theme), desktop integration, and the
-   app's name and icon. If the user already chose a name, use it (mention
-   the trademark risk once if it is close to the site's brand); otherwise
-   offer 2–3 original names.
+   (navigation, tabs/panes, density, theme), desktop integration, the
+   app's name and icon, and **whether to create a GitHub repository**
+   (public, private, or no) with its license. Yes means the project gets
+   the release workflow; no means local build scripts only. If the user
+   already chose a name, use it (mention the trademark risk once if it is
+   close to the site's brand); otherwise offer 2–3 original names.
 5. **Propose.** Write `docs/plan.md` (screens, navigation, look, differences
-   from the site, desktop integration, what gets bundled, not included,
-   milestones M1–M3) and render **mockups** of 2–3 key screens in the site's
+   from the site, desktop integration, what gets bundled, distribution, not
+   included, milestones M1–M3) and render **mockups** of 2–3 key screens in the site's
    style as HTML files plus PNGs made with headless Chrome (command in
    interview.md), limited to what the template can render.
 6. **Approval gate.** Ask once: approve, or what to change. Revise until
@@ -88,8 +90,15 @@ packaged app.
 7. **Scaffold** (if not done in step 1):
    ```bash
    scripts/new-project.sh <dir> --name "<App Name>" --site-url https://<site> \
-       [--site-name "<Site>"] [--color '#rrggbb'] [--description "<one line>"]
+       [--site-name "<Site>"] [--color '#rrggbb'] [--description "<one line>"] \
+       [--license MIT] [--github]
    ```
+   `--github` only when the user said yes to a repository: it adds
+   `.github/workflows/release.yml` (it does not create the repository).
+   Scaffolded before the interview? Apply the answers afterwards: copy
+   `template/extras/github/release.yml` to `.github/workflows/`, add the
+   README's "Releases" section, and set the license in `Cargo.toml`,
+   `packaging/arch/PKGBUILD` and `LICENSE` (`scripts/MIT-LICENSE.txt`).
    Default folder `~/Workspace/<NameWithoutSpaces>`. It refuses a non-empty
    folder, builds, tests, and commits. Put `docs/plan.md`, the mockups and
    the API notes into the project.
@@ -153,15 +162,26 @@ packaged app.
 
 ### D. Ship
 
-14. **Package** (`references/packaging.md`): `scripts/bundle-macos.sh`, then
-    `scripts/build-docker.sh` and `scripts/package.sh` if Docker is running,
-    with every native library the app loads bundled (`BUNDLE_DYLIBS`,
-    `BUNDLE_LINUX_LIBS`, `packaging/windows/*.dll`) and their licenses in
-    `packaging/licenses/`. Run the packaged macOS app and confirm it loads
-    nothing from outside itself (`lsof -p <pid> | grep -E "homebrew|/usr/local"`
-    is empty). Report which platforms were built and run, and which were
-    only cross-compiled.
-15. **Hand over:** replace `__FEATURES__` in the README with the real
+14. **Package** (`references/packaging.md`), natively on the OS you're on:
+    macOS `scripts/bundle-macos.sh`; Linux `cargo build --release` +
+    `scripts/collect-linux-libs.sh`; Windows `scripts/fetch-windows-libs.sh`
+    + `cargo build --release`; then `scripts/package.sh`. Arch:
+    `scripts/build-arch.sh` (on Arch, or in a container). Docker
+    (`scripts/build-docker.sh`) is only the shortcut for Linux and Windows
+    builds while developing on a Mac. Every native library the app loads is
+    listed in `packaging/bundle.env` / `packaging/windows/libs.txt` and
+    bundled, with licenses in `packaging/licenses/`. Run the packaged app
+    and confirm it loads nothing from outside itself (macOS:
+    `lsof -p <pid> | grep -E "homebrew|/usr/local"` is empty). Report which
+    platforms were built and run, and which were only cross-compiled.
+15. **Publish** (only if the user chose a GitHub repository): create it
+    with the chosen visibility (`gh repo create <name> --private|--public
+    --source . --push`), then tag the version (`git tag v0.1.0 && git push
+    origin v0.1.0`). The release workflow builds every platform natively
+    and publishes the release; watch it (`gh run watch` in the background)
+    and fix failures, then check the release's files. Without a repository,
+    the packages in `dist/` are the deliverable.
+16. **Hand over:** replace `__FEATURES__` in the README with the real
     features list; report the folder, how to run, what works, which plan
     items are done and which milestones are left, what's not native and
     why, what's bundled and under which licenses. Offer the next milestone.

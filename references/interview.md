@@ -57,6 +57,23 @@ and say which defaults you used.
   start at login, media keys and Now Playing, global shortcut, open the
   site's links in the app.
 
+**Repository and releases**
+- Create a GitHub repository? Options: public, private, or no. Recommend
+  "No" unless the user wants to share the app or download it on other
+  machines; they can add one later.
+  - **Yes:** the project gets `.github/workflows/release.yml` (scaffold
+    with `--github`). Every `v*` tag then builds macOS, Linux, Windows and
+    the Arch package natively on GitHub's runners and publishes a release
+    with the downloads and SHA-256 sums. Creating the repository
+    (`gh repo create`, with the chosen visibility) and pushing happen in
+    the ship phase, with the answer here as the user's go-ahead.
+  - **No:** no workflow; the build scripts (`scripts/`) package everything
+    locally, natively on each OS (and Linux/Windows through Docker when
+    developing on a Mac).
+- License (ask with the repository question): MIT for a public repository
+  unless the user picks another; otherwise none ("all rights reserved",
+  `LicenseRef-Proprietary`). Passed to the scaffold as `--license`.
+
 **Identity**
 - App name: if the user already chose one, use it; if it is close to the
   site's brand, mention the trademark risk once and move on. Otherwise
@@ -66,8 +83,9 @@ and say which defaults you used.
 Defaults when the user doesn't care (or said "just build it"): the site's
 features marked native, signed-out browsing if the site allows it, the
 site's navigation shape and scheme, no ads or sponsored items, notifications
-only for messaging-type sites, media keys only for players, and a monogram
-icon.
+only for messaging-type sites, media keys only for players, a monogram
+icon, and no GitHub repository (local build scripts only; never create a
+repository without the user's yes).
 
 ## 3. Proposal
 
@@ -86,8 +104,11 @@ notes live in the project from the start. It contains:
    added.
 6. **Desktop integration** chosen, and **what gets bundled** (libraries,
    fonts, helper tools) with their licenses.
-7. **Not included**: with reasons (browser-only, not possible, later).
-8. **Milestones**: M1 = the smallest app worth using (usually browse +
+7. **Distribution**: GitHub repository (public/private) with the release
+   workflow, or local builds only; the license; which packages (macOS,
+   Linux tarball, Windows zip, Arch package).
+8. **Not included**: with reasons (browser-only, not possible, later).
+9. **Milestones**: M1 = the smallest app worth using (usually browse +
    item page + search, themed); M2 = sign-in and personal sections; M3 =
    desktop integration and extras. Each milestone is a checklist.
 

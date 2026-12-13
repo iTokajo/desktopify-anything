@@ -1,9 +1,7 @@
 # Windows libraries
 
-Every `.dll` in this folder ships next to the `.exe` (scripts/package.sh).
-Put here the native libraries the app loads at run time, e.g. `libmpv-2.dll`
-from an mpv "dev" build (x86_64). Record each file's source URL, version and
-SHA-256 below, and its license in `packaging/licenses/`.
-
-| File | Version | Source | SHA-256 |
-|---|---|---|---|
+DLLs listed in `libs.txt` are downloaded here by `scripts/fetch-windows-libs.sh`
+(checksum-verified) and every `.dll` in this folder ships next to the `.exe`
+(`scripts/package.sh`). The DLLs themselves are git-ignored; `libs.txt` with
+URLs and SHA-256 sums is the record. Put each library's license in
+`packaging/licenses/`.

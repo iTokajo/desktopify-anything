@@ -46,12 +46,16 @@ let player = {
 5. `player.load(url, None, start_secs, false)`, `set_paused`, `seek`,
    `set_volume`; `Event::Position/Duration/Paused/Ended` drive the controls.
 6. **Bundle libmpv** (the default; see the skill's `references/packaging.md`):
-   set `BUNDLE_DYLIBS="libmpv.2.dylib"` in `scripts/bundle-macos.sh`,
-   `BUNDLE_LINUX_LIBS="libmpv.so.2"` (plus `libmpv2` in `docker/Dockerfile`)
-   in `scripts/build-docker.sh`, and put `libmpv-2.dll` in
-   `packaging/windows/`. The module looks in `Contents/Frameworks`, `lib/`
-   next to the binary, and next to the `.exe` before any system copy.
+   in `packaging/bundle.env` set `BREW_PACKAGES="mpv"`,
+   `BUNDLE_DYLIBS="libmpv.2.dylib"`, `LINUX_PACKAGES="libmpv2"`,
+   `BUNDLE_LINUX_LIBS="libmpv.so.2"`; add a pinned mpv "dev" build with
+   `libmpv-2.dll` to `packaging/windows/libs.txt`; add `'mpv'` to `depends`
+   in `packaging/arch/PKGBUILD`. Local builds and the release workflow then
+   all bundle it. The module looks in `Contents/Frameworks`, `lib/` next to
+   the binary, and next to the `.exe` before any system copy.
    libmpv and ffmpeg builds are usually GPL: ship their licenses
-   (`packaging/licenses/`) and say where their source is.
+   (`packaging/licenses/`) and say where their source is. A distro libmpv
+   adds ~100 MB to the Linux package (all of ffmpeg); see packaging.md for
+   a slimmer build.
 7. Stream URLs that need resolving (YouTube and similar) come from yt-dlp,
    bundled the same way (see `references/recipes.md`).

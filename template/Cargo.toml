@@ -3,6 +3,7 @@ name = "__CRATE__"
 version = "0.1.0"
 edition = "2024"
 description = "__DESCRIPTION__"
+license = "__LICENSE__"
 
 [dependencies]
 # HTTP: blocking, small, rustls by default. One shared Agent; work runs on std threads.

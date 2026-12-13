@@ -1,45 +1,90 @@
 #!/bin/sh
-# Packages releases into dist/: macOS app zip, Windows zip, Linux tar.gz.
-# Run scripts/bundle-macos.sh and scripts/build-docker.sh first; missing
-# platforms are skipped. Everything the app needs ships inside the package:
-# - Windows: every DLL in packaging/windows/ goes next to the .exe
-# - Linux: target/docker/linux-libs/ goes to lib/ (found through the rpath)
-# - all: packaging/licenses/ (third-party licenses) goes to licenses/
+# Packages releases into dist/, for every platform built so far, with a
+# SHA256SUMS.txt. Works on the OS it runs on:
+# - macOS: target/release/<App>.app (scripts/bundle-macos.sh); plus the
+#   Docker builds in target/docker/ (scripts/build-docker.sh), if any.
+# - Linux: target/release/<crate> (`cargo build --release`), with the
+#   libraries from scripts/collect-linux-libs.sh in lib/.
+# - Windows (Git Bash): target/release/<crate>.exe (`cargo build --release`),
+#   with the DLLs from scripts/fetch-windows-libs.sh next to it.
+# Every package carries packaging/licenses/ (third-party licenses).
 set -e
 cd "$(dirname "$0")/.."
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 N="__APP_NAME_NOSPACE__"
-rm -rf dist && mkdir -p dist/stage
-if [ -d "target/release/__APP_NAME__.app" ]; then
+case "$(uname -s)" in
+  Darwin) HOST=macos ;;
+  Linux) HOST=linux ;;
+  MINGW*|MSYS*|CYGWIN*) HOST=windows ;;
+  *) HOST=other ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=x86_64 ;;
+  arm64|aarch64) ARCH=arm64 ;;
+  *) ARCH=$(uname -m) ;;
+esac
+# Replace only this script's outputs (dist/arch/ is scripts/build-arch.sh's).
+mkdir -p dist
+rm -rf dist/stage dist/*.zip dist/*.tar.gz dist/SHA256SUMS.txt
+mkdir -p dist/stage
+
+zipdir() { # zipdir <folder in dist/stage> <zip name in dist/>
+  if command -v zip >/dev/null; then
+    (cd dist/stage && zip -qr "../$2" "$1")
+  elif command -v 7z >/dev/null; then
+    (cd dist/stage && 7z a -tzip "../$2" "$1" >/dev/null)
+  else
+    powershell -NoProfile -Command "Compress-Archive -Path 'dist/stage/$1' -DestinationPath 'dist/$2'"
+  fi
+}
+
+# macOS
+APP="target/release/__APP_NAME__.app"
+if [ "$HOST" = macos ] && [ -d "$APP" ]; then
   if [ -d packaging/licenses ]; then
-    rm -rf "target/release/__APP_NAME__.app/Contents/Resources/licenses"
-    cp -R packaging/licenses "target/release/__APP_NAME__.app/Contents/Resources/licenses"
+    rm -rf "$APP/Contents/Resources/licenses"
+    cp -R packaging/licenses "$APP/Contents/Resources/licenses"
   fi
-  ditto -c -k --keepParent "target/release/__APP_NAME__.app" "dist/$N-$V-macos.zip"
+  MARCH=$(lipo -archs "$APP/Contents/MacOS/__CRATE__" 2>/dev/null | tr ' ' '\n' | sort | tr '\n' ' ')
+  case "$MARCH" in *arm64*x86_64*) MARCH=universal ;; *x86_64*) MARCH=x86_64 ;; *) MARCH=arm64 ;; esac
+  ditto -c -k --keepParent "$APP" "dist/$N-$V-macos-$MARCH.zip"
 fi
-WEXE=target/docker/x86_64-pc-windows-gnu/release/__CRATE__.exe
+
+# Windows
+if [ "$HOST" = windows ]; then WEXE=target/release/__CRATE__.exe; WARCH=x64
+  [ "$ARCH" = arm64 ] && WARCH=arm64
+else WEXE=target/docker/x86_64-pc-windows-gnu/release/__CRATE__.exe; WARCH=x64; fi
 if [ -f "$WEXE" ]; then
-  W="dist/stage/$N-$V-windows-x64"
-  mkdir -p "$W"
-  cp "$WEXE" "$W/__APP_NAME_NOSPACE__.exe"
-  cp packaging/README.txt "$W/README.txt"
-  for f in packaging/windows/*.dll; do [ -f "$f" ] && cp "$f" "$W/"; done
-  [ -d packaging/licenses ] && cp -R packaging/licenses "$W/licenses"
-  (cd dist/stage && zip -qr "../$N-$V-windows-x64.zip" "$(basename "$W")")
+  W="$N-$V-windows-$WARCH"
+  mkdir -p "dist/stage/$W"
+  cp "$WEXE" "dist/stage/$W/$N.exe"
+  cp packaging/README.txt "dist/stage/$W/README.txt"
+  for f in packaging/windows/*.dll; do [ -f "$f" ] && cp "$f" "dist/stage/$W/"; done
+  [ -d packaging/licenses ] && cp -R packaging/licenses "dist/stage/$W/licenses"
+  zipdir "$W" "$W.zip"
 fi
-LBIN=target/docker/x86_64-unknown-linux-gnu/release/__CRATE__
+
+# Linux
+if [ "$HOST" = linux ]; then LBIN=target/release/__CRATE__; LARCH=$ARCH
+else LBIN=target/docker/x86_64-unknown-linux-gnu/release/__CRATE__; LARCH=x86_64; fi
 if [ -f "$LBIN" ]; then
-  L="dist/stage/$N-$V-linux-x86_64"
-  mkdir -p "$L"
-  cp "$LBIN" "$L/__CRATE__"
-  cp assets/icon/icon-256.png "$L/__CRATE__.png"
-  cp packaging/linux/__CRATE__.desktop packaging/linux/install.sh "$L/"
-  cp packaging/README.txt "$L/README.txt"
-  if [ -d target/docker/linux-libs ] && [ -n "$(ls target/docker/linux-libs)" ]; then
-    mkdir -p "$L/lib" && cp target/docker/linux-libs/* "$L/lib/"
+  L="$N-$V-linux-$LARCH"
+  mkdir -p "dist/stage/$L"
+  cp "$LBIN" "dist/stage/$L/__CRATE__"
+  cp assets/icon/icon-256.png "dist/stage/$L/__CRATE__.png"
+  cp packaging/linux/__CRATE__.desktop packaging/linux/install.sh "dist/stage/$L/"
+  cp packaging/README.txt "dist/stage/$L/README.txt"
+  if [ -d target/linux-libs ] && [ -n "$(ls target/linux-libs)" ]; then
+    mkdir -p "dist/stage/$L/lib" && cp target/linux-libs/* "dist/stage/$L/lib/"
   fi
-  [ -d packaging/licenses ] && cp -R packaging/licenses "$L/licenses"
-  tar -C dist/stage -czf "dist/$N-$V-linux-x86_64.tar.gz" "$(basename "$L")"
+  [ -d packaging/licenses ] && cp -R packaging/licenses "dist/stage/$L/licenses"
+  tar -C dist/stage -czf "dist/$L.tar.gz" "$L"
 fi
+
 rm -rf dist/stage
+FILES=$(cd dist && ls *.zip *.tar.gz 2>/dev/null || true)
+if [ -n "$FILES" ]; then
+  if command -v sha256sum >/dev/null; then (cd dist && sha256sum $FILES > SHA256SUMS.txt)
+  else (cd dist && shasum -a 256 $FILES > SHA256SUMS.txt); fi
+fi
 ls -la dist

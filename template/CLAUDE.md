@@ -31,4 +31,8 @@ Native desktop client for __SITE_URL__ in Rust + Slint (software renderer). Made
   images lazily (`lazy_image`) and memory must level off over long scrolls.
 - Every clickable element gets `accessible-role` + `accessible-action-default`.
 - Test with `scripts/dev-app.sh --demo` (computer use sees it as `__BUNDLE_ID__.dev`).
+- Packaging runs natively on each OS (`scripts/package.sh`; see the README's table). Docker
+  (`scripts/build-docker.sh`) is only for Linux/Windows builds while developing on a Mac. Bundled
+  libraries are declared in `packaging/bundle.env` and `packaging/windows/libs.txt`; the Arch
+  package (`packaging/arch/PKGBUILD`) depends on system packages instead.
 - User-Agent: app name and version only.

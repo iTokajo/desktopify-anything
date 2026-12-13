@@ -4,12 +4,12 @@
 # depend on Homebrew or anything else on the user's Mac.
 # Pass --universal for an Apple Silicon + Intel binary (needs both rustup targets).
 #
-# BUNDLE_DYLIBS: libraries the app loads at run time (e.g. "libmpv.2.dylib"),
-# looked up in Homebrew's lib folders and bundled with their dependencies
-# (needs `brew install dylibbundler`).
-BUNDLE_DYLIBS="${BUNDLE_DYLIBS:-}"
+# The libraries come from packaging/bundle.env (BUNDLE_DYLIBS, e.g.
+# "libmpv.2.dylib"): looked up in Homebrew's lib folders and bundled with
+# their dependencies (needs `brew install dylibbundler $BREW_PACKAGES`).
 set -e
 cd "$(dirname "$0")/.."
+. packaging/bundle.env
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 if [ "$1" = "--universal" ]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null

@@ -8,8 +8,11 @@ Windows
 - Unzip anywhere and run "__APP_NAME_NOSPACE__.exe".
 - If SmartScreen warns: More info -> Run anyway (the build is not signed).
 
-Linux (x86_64, glibc 2.36+: Ubuntu 22.10+, Debian 12+, Fedora 37+)
+Linux (x86_64, glibc 2.36+: Debian 12+, Ubuntu 22.10+, Fedora 37+)
 - Extract, then run ./install.sh (or just run ./__CRATE__).
 - Needs the usual desktop libraries: fontconfig, xkbcommon, D-Bus.
+
+Arch Linux
+- sudo pacman -U __CRATE__-<version>-1-x86_64.pkg.tar.zst
 
 Not affiliated with or endorsed by the owner of __SITE_URL__.
