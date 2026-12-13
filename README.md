@@ -7,13 +7,17 @@ talks to the site's own API and draws its UI with [Slint](https://slint.dev).
 Ask Claude for something like *"make a desktop app for Hacker News"* or *"desktopify example.com"*. The skill
 walks it through:
 
-1. **Recon.** Find the site's JSON endpoints and auth with the browser tools.
-2. **Design capture.** Take the site's colors, fonts, density and layout, so the app looks like the site's own
-   desktop app.
-3. **Scaffold.** Generate a working app from `template/` (it builds, has tests, and runs a `--demo` mode).
-4. **Map.** Turn the site's screens into the app's page model (sections of items in grids, shelves or lists).
-5. **Build.** Implement the API client, sign-in, and desktop extras (media keys, notifications, badges).
-6. **Verify.** Look at it running, then package for all three platforms.
+1. **Research.** Find the site's data endpoints and sign-in, list its features (what can be native, what
+   can't), and capture its design: colors, fonts, density and layout.
+2. **Interview.** One round of questions: which features you want, what should work differently from the
+   site, layout and theme, desktop extras, and the app's name.
+3. **Proposal.** A plan (`docs/plan.md`: screens, look, differences, milestones) plus mockups of the key
+   screens in the site's style, for your approval.
+4. **Build.** Generate the app from `template/`, theme it after the site, connect the data, sign-in and
+   desktop extras, then verify every screen by running it.
+5. **Ship.** Package for macOS, Linux and Windows.
+
+Say "just build it" to skip the questions; you still get the proposal to approve.
 
 ## What a generated app has
 
@@ -56,7 +60,7 @@ Then fill in `src/api.rs` (see [references/recon.md](references/recon.md)).
 | `SKILL.md` | The workflow and rules Claude follows |
 | `scripts/new-project.sh` | Scaffolder |
 | `template/` | The starter app |
-| `references/` | Recon, design, architecture, libraries, recipes, packaging |
+| `references/` | Interview, recon, design, architecture, libraries, recipes, packaging |
 
 ## Notes
 

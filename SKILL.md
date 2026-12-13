@@ -1,6 +1,6 @@
 ---
 name: desktopify-anything
-description: Turn a website into a fully native, multiplatform desktop app in Rust (Slint UI, no webview, no Electron) for macOS, Linux and Windows, in one shot. Use when the user wants a desktop app, desktop client, standalone app or native version of a website or web service ("make a desktop app for X", "desktopify X", "native client for X.com", "wrap this site as an app"), or invokes /desktopify-anything; also read it when working in a project made from it.
+description: Turn a website into a fully native, multiplatform desktop app in Rust (Slint UI, no webview, no Electron) for macOS, Linux and Windows, after one round of questions and a design approval. Use when the user wants a desktop app, desktop client, standalone app or native version of a website or web service ("make a desktop app for X", "desktopify X", "native client for X.com", "wrap this site as an app"), or invokes /desktopify-anything; also read it when working in a project made from it.
 ---
 
 # desktopify-anything
@@ -18,6 +18,7 @@ does not use a webview.
 Files in this skill:
 - `scripts/new-project.sh`: scaffolds a project from `template/` (placeholders, icon, build, test, first commit).
 - `template/`: the starter app. Sidebar navigation, search, back stack, paged lists (grid, shelf, list), detail pages, image cache, `--demo` mode, About dialog, macOS inline title bar, packaging scripts for all three OSes.
+- `references/interview.md`: feature inventory, the questions to ask, the plan + mockups proposal, and the approval gate.
 - `references/recon.md`: how to find a site's API and auth. **Read before writing `api.rs`.**
 - `references/design.md`: how to capture the site's look (colors, type, layout, density) and carry it into the app. **Read before touching `ui/app.slint`.**
 - `references/architecture.md`: threading, models, UI contract, and patterns that paid off.
@@ -25,37 +26,57 @@ Files in this skill:
 - `references/recipes.md`: sign-in (OAuth device flow, cookies, tokens), media keys, notifications, badges, tray, audio/video playback, SQLite cache, build-time secrets, clipboard.
 - `references/packaging.md`: macOS bundle, Docker cross-builds for Linux and Windows, releases.
 
-## One-shot workflow
+## Workflow
 
-1. **Settle the brief.** From the user's words, get: the website, an app name,
-   and the 3–6 screens that matter (e.g. feed, search, item page, profile,
-   saved). Ask in one round only for what you cannot infer. Defaults:
-   - **Name: a neutral, original name** (e.g. "Newsdesk", "Shelfie", "Postbox"). Never
-     the site's trademark or logo; the app says "Not affiliated with or
-     endorsed by …".
-   - Folder `~/Workspace/<NameWithoutSpaces>`; crate = lowercase name.
-2. **Recon the site** (`references/recon.md`): use the browser tools to watch
-   its network traffic, find the JSON endpoints for each screen and how it
+Four phases. Phases A and B take one round of questions and one approval
+from the user. Phases C and D then run without stopping, to a working,
+packaged app.
+
+### A. Research (no questions yet)
+
+1. **Read the request.** Get the website and anything the user already said
+   about features or look. If they said "just build it" (or similar), use the
+   defaults in `references/interview.md` and skip the questions in step 4,
+   but still show the proposal in step 5.
+2. **Recon the data** (`references/recon.md`): use the browser tools to watch
+   the site's network traffic, find the JSON endpoints for each screen and how it
    authenticates. Prefer, in order: official public API → the JSON endpoints
-   the site's own front end calls → server-rendered HTML. Write down each
-   screen → endpoint → fields in the project's `docs/api-notes.md`.
-   If a screen needs something no endpoint gives (DRM video, a canvas-only
-   app, heavy anti-bot), tell the user what can't be native and why; do not
-   quietly fall back to a webview.
-3. **Capture the site's design** (`references/design.md`): screenshots of
-   the main screens, plus color, font, radius and density tokens taken with
-   `javascript_tool`, and the layout shape (top tabs or sidebar, grid or
-   dense list, light or dark). The app must look like the site's own
-   desktop app, not like the template.
-4. **Scaffold:**
+   the site's own front end calls → server-rendered HTML. Note each
+   screen → endpoint → fields. Build the **feature inventory**: every
+   user-facing feature, marked native / native with sign-in / browser only /
+   not possible (with the reason). Never quietly fall back to a webview.
+3. **Capture the design** (`references/design.md`): screenshots of the main
+   screens, color/font/radius/density tokens taken with `javascript_tool`, and
+   the layout shape (top tabs or sidebar, grid or dense list, light or dark).
+
+### B. Decide with the user (`references/interview.md`)
+
+4. **Interview.** One round of AskUserQuestion (two at most), built from the
+   inventory and the design capture: which features (and which first), what
+   should work differently from the site (hide, fix, add), layout
+   (navigation, tabs/panes, density, theme), desktop integration, and the
+   app's name (offer 2–3 original names, never the site's trademark) and icon.
+5. **Propose.** Write `docs/plan.md` (screens, navigation, look, differences
+   from the site, desktop integration, not included, milestones M1–M3) and
+   show **mockups** of 2–3 key screens in the site's style, limited to what
+   the template can render.
+6. **Approval gate.** Ask once: approve, or what to change. Revise until
+   approved. Nothing is built past the scaffold before approval; from here
+   the plan is the build checklist.
+
+### C. Build (no stopping until M1 works)
+
+7. **Scaffold:**
    ```bash
    ~/.claude/skills/desktopify-anything/scripts/new-project.sh <dir> \
        --name "<App Name>" --site-url https://<site> [--site-name "<Site>"] \
        [--color '#rrggbb'] [--description "<one line>"]
    ```
-   It refuses a non-empty folder, builds, tests, and commits. If the skill is
-   not installed at that path, run the script from wherever this file is.
-5. **Map the site onto the model** (`references/architecture.md`): sidebar
+   Default folder `~/Workspace/<NameWithoutSpaces>`. It refuses a non-empty
+   folder, builds, tests, and commits. If the skill is not installed at that
+   path, run the script from wherever this file is. Put `docs/plan.md`, the
+   mockups and the API notes into the project.
+8. **Map the plan onto the model** (`references/architecture.md`): sidebar
    entries go in `api::NAV`; each screen is a `Route` that returns a `Page`
    of `Section`s of `Item`s. Pick `Layout::Grid` for image-led content,
    `Shelf` for horizontal rows on a home page, `List` for text-led content
@@ -69,23 +90,24 @@ Files in this skill:
    player view for media, a table/form view for dashboards and tools. The
    reference messaging client had a chat list plus a conversation pane, not
    cards.
-6. **Apply the design**: set `Theme` tokens, the widget style in `build.rs`, `top-nav`,
-   fonts and icons from step 3; add the site's signature components (vote
-   column, price line, avatar header, chat bubbles) as row kinds or views.
-   Compare app and site screenshots side by side and fix the differences.
-7. **Implement `api.rs`** with the endpoints from step 2. Keep `demo.rs`
-   returning the same shapes so `--demo` still exercises every screen.
-8. **Add sign-in** if the useful parts need an account (`references/recipes.md`).
-   Store tokens in `Config.session` (0600 file), never in the repo.
-9. **Add what makes it a real desktop app**, as the site calls for: media
-   keys and Now Playing for players, notifications + dock badge for
-   messaging, a tray icon for things that run in the background, keyboard
-   shortcuts for everything common.
-10. **Verify, every time:** `cargo build`, `cargo test`, then run the app
+9. **Apply the design**: set `Theme` tokens, the widget style in `build.rs`,
+   `top-nav`, fonts and icons from step 3 and the approved mockups; add the
+   site's signature components (vote column, price line, avatar header, chat
+   bubbles) as row kinds or views.
+10. **Implement `api.rs`** for the plan's screens. Keep `demo.rs` returning
+    the same shapes so `--demo` still exercises every screen. Apply the
+    approved differences from the site (filters, hidden sections, changed
+    behavior) in `api.rs`/`main.rs`, not as UI hacks.
+11. **Add sign-in** if the plan has it (`references/recipes.md`). Store
+    tokens in `Config.session` (0600 file), never in the repo.
+12. **Add the chosen desktop integration** (`references/recipes.md`): media
+    keys, notifications and badge, tray, keyboard shortcuts.
+13. **Verify, every time:** `cargo build`, `cargo test`, then run the app
    with `--demo` *and* live, and look at it. Check each screen, back
    navigation, search, paging (scroll to the end), images, a detail page,
    and the About dialog, and compare each screen with the site's screenshot
-   from step 3. Fix warnings. How to look at it with computer use:
+   from step 3 and the approved mockups. Tick off
+   finished items in `docs/plan.md`. Fix warnings. How to look at it with computer use:
    - A bare binary isn't an "app" to computer use: wrap it in a minimal
      `.app` (Info.plist with a test bundle id, the binary in `Contents/MacOS`),
      `open -g` it, and request access to that bundle id. Or run
@@ -99,12 +121,17 @@ Files in this skill:
      before each click, and don't batch clicks across page changes.
    - Real images: the demo uses `demo:` placeholders; to test the image
      path, point demo images at real URLs in a scratch copy.
-11. **Package** (`references/packaging.md`): `scripts/bundle-macos.sh`, then
+
+### D. Ship
+
+14. **Package** (`references/packaging.md`): `scripts/bundle-macos.sh`, then
    `scripts/build-docker.sh` and `scripts/package.sh` if Docker is running.
    Report which platforms were built and which were only cross-compiled
    (not run).
-12. **Hand over:** replace `__FEATURES__` in the README with the real features list; report the folder, how to run,
-    what works, what's not native and why, and next steps.
+15. **Hand over:** replace `__FEATURES__` in the README with the real
+    features list; report the folder, how to run, what works, which plan
+    items are done and which milestones are left, what's not native and why.
+    Offer the next milestone.
 
 ## Rules for every app made with this skill
 
@@ -116,7 +143,7 @@ Files in this skill:
   checksum-verified, from their official releases, and only when unavoidable.
 - **No async runtime.** Blocking `ureq` on `std::thread`s; results go back to
   the UI thread through `slint::invoke_from_event_loop` (`with_app`).
-- **The UI thread never blocks**; every async result checks the `gen`
+- **The UI thread never blocks**; every async result checks the `epoch`
   counter so stale responses are dropped.
 - **Stay light:** images are downloaded once, cropped and scaled to the size
   they're shown at, cached on disk; release builds are stripped, LTO, abort

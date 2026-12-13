@@ -1,0 +1,115 @@
+# Interview and proposal
+
+Between research and building, the user decides what the app is: which of the
+site's features it has, what works differently from the site, and how it is
+laid out. Claude then proposes a design (plan plus mockups) and builds only
+after the user approves it.
+
+Do this **after** recon (recon.md) and design capture (design.md): concrete
+questions about what the site really offers get better answers than generic
+ones, and the proposal can only promise what is feasible.
+
+## 1. Feature inventory
+
+From recon, list every user-facing feature of the site, grouped by area, and
+mark each:
+
+- **native**: the data and actions are available; the app can do it.
+- **native, needs sign-in**: same, behind the account.
+- **browser**: possible only through "Open in browser" (e.g. checkout,
+  account settings, editors), or not worth rebuilding.
+- **not possible**: DRM, canvas-only, blocked by bot protection. Give the reason.
+
+Show it as a compact table. It is the menu the user picks from.
+
+## 2. Questions (one round, two at most)
+
+Use AskUserQuestion: at most 4 questions per call, 2–4 options each,
+`multiSelect` for feature picks, and a recommended option first, marked
+"(Recommended)". The user can always answer "Other" in free text. With more
+than four features in an area, group them ("Core reading", "Account
+features", "Social") or list them in text and ask for the picks in a free-text
+answer. Ask only what changes the build; use the defaults below for the rest
+and say which defaults you used.
+
+**Features**
+- Which areas or features from the inventory should the app have? (multi-select)
+- Which should the first version have, and which can wait?
+- Sign in: required, optional (browse signed out), or not at all?
+
+**What should work differently from the site**
+- Anything to hide or filter? (ads, sponsored items, recommendations,
+  short-form video, "trending", sections the user never uses)
+- Annoyances to fix? (infinite feed → paged or "caught up", autoplay off,
+  no read receipts, chronological order instead of algorithmic)
+- Anything the site can't do that the app should? (offline/saved copies,
+  local history, bulk actions, keyboard-first navigation, multiple accounts,
+  tabs, download)
+
+**Layout**
+- Navigation: like the site (top tabs or sidebar), or the other one?
+- One window, tabs, or list + detail panes side by side?
+- Density: as on the site, more compact, or roomier?
+- Theme: the site's light/dark, follow the system, or a fixed one?
+
+**Desktop integration** (offer only what fits the site)
+- Notifications and dock badge, tray icon / keep running in the background,
+  start at login, media keys and Now Playing, global shortcut, open the
+  site's links in the app.
+
+**Identity**
+- App name: offer 2–3 original names (never the site's trademark), plus
+  "Other".
+- Icon: a monogram in the accent color, or a described motif.
+
+Defaults when the user doesn't care (or said "just build it"): the site's
+features marked native, signed-out browsing if the site allows it, the
+site's navigation shape and scheme, no ads or sponsored items, notifications
+only for messaging-type sites, media keys only for players, and a monogram
+icon.
+
+## 3. Proposal
+
+Write `docs/plan.md` in the project folder; if it isn't created yet, write
+it in the scratchpad and copy it in after scaffolding. It contains:
+
+1. **Summary**: one paragraph on what the app is and who it is for.
+2. **Screens**: each screen with its route, layout (grid, shelf, list,
+   reader, chat, player), data source, and the actions on it.
+3. **Navigation**: sidebar or top tabs and its entries; tabs/panes; search
+   scope; keyboard shortcuts.
+4. **Look**: the design tokens from design.md (palette, fonts, radius,
+   density, light/dark) and the site components carried over.
+5. **Differences from the site**: what's hidden, what's changed, what's
+   added.
+6. **Desktop integration** chosen.
+7. **Not included**: with reasons (browser-only, not possible, later).
+8. **Milestones**: M1 = the smallest app worth using (usually browse +
+   item page + search, themed); M2 = sign-in and personal sections; M3 =
+   desktop integration and extras. Each milestone is a checklist.
+
+### Mockups
+
+Show 2–3 key screens (the main screen, an item page, and the most
+distinctive one) as low-fidelity mockups in the site's style: the captured
+palette and fonts, real-looking sample content, the chosen navigation, at
+desktop size (about 1200×780). Build them only from what the template can
+render (sidebar or top tabs, top bar, rows of grids, shelves, lists, detail
+header, plus any custom view the plan adds), so the approved design is one
+the app can match.
+
+How to show them, in order of preference:
+- an inline visual or artifact, if the session has one;
+- otherwise one HTML file per screen in `docs/mockups/`, opened in the
+  browser pane and screenshotted, with the paths given to the user.
+
+Keep the HTML mockups in the repo: they are the reference the finished app is
+compared against (with the site's screenshots).
+
+## 4. Approval
+
+Present the plan's summary, the screens list and the mockups, then ask once:
+approve, or what to change. Revise and show again until it is approved.
+Nothing past scaffolding is built before approval; the approved plan is the
+build checklist, and milestones are ticked off in `docs/plan.md` as they
+are done. Later changes of mind update the plan first.
