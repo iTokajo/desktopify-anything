@@ -13,12 +13,26 @@ icon stay original, and About says it is unofficial.
 ## 1. Capture (during recon)
 
 With the browser tools, on the site's main screens (home or feed, an item
-page, search), in both light and dark if the site has both:
+page, search), in both light and dark if the site has both. First dismiss
+the cookie banner with the most private choice (often behind "more
+options" → "reject") and close promos and pop-ups; note them as web-only
+chrome the app leaves out.
 
-1. **Screenshots** of each main screen at desktop width. Keep them in
-   `docs/design/` in the project (git-ignored if large) as the reference to
-   compare against.
-2. **Design tokens** with `javascript_tool`:
+1. **Screenshots** of each main screen at desktop width. The browser tool
+   saves them in its own session folder: copy them from the path it
+   reports into `docs/design/` in the project. They show the site's artwork,
+   so add `docs/design/` to `.gitignore` if the repo is or may become public.
+2. **Find the real class names first.** Generic selectors (`header`,
+   `article`, `[class*=card]`) usually miss: sites use their own names
+   (`.article`, `.article-title`, `nav.top`) and framework components. Use
+   `read_page`/`find`, or the `outerHTML` of one feed item, to list the
+   20–30 selectors that matter (page, header, nav link, active nav link,
+   item, item title, meta, buttons, inputs, tags, counters). Read colors
+   from the elements that draw them: a container's `color` is often just
+   inherited.
+3. **Design tokens** with `javascript_tool`, using a small helper over
+   those selectors. The snippet below is a starting point to adapt, not a
+   ready answer:
 
 ```js
 (() => {
@@ -44,17 +58,17 @@ page, search), in both light and dark if the site has both:
 })()
 ```
 
-   Adjust the selectors to the site (use `find`/`read_page` to locate the
-   header, a card, a list row). CSS custom properties (`--color-*`,
-   `--bg-*`, `--radius-*`) are often the cleanest source of the palette.
-3. **Layout shape**, by looking:
+   Replace the selectors with the ones found in step 2. CSS custom
+   properties (`--color-*`, `--bg-*`, `--radius-*`) are often the cleanest
+   source of the palette.
+4. **Layout shape**, by looking:
    - Navigation: top bar with tabs, left sidebar, or both? Where is search?
    - Content: image cards in a grid, horizontal shelves, a dense text list,
      a two-pane list + detail, a chat, a reader?
    - Density: row heights, gaps, how much text per item, font sizes.
    - Image shapes: 16:9, square, round avatars, none.
    - The accent color and where it shows (links, selected tab, buttons).
-4. Write the findings in `docs/api-notes.md` under "Design" (or a
+5. Write the findings in `docs/api-notes.md` under "Design" (or a
    `docs/design.md`): the token values and the layout decisions.
 
 ## 2. Translate into the template
@@ -63,7 +77,7 @@ page, search), in both light and dark if the site has both:
 |---|---|
 | page, header, surface, border, text, secondary-text, accent colors | `Theme.bg`, `bar-bg`/`bar-text`, `panel`, `border`, `text`, `dim`, `accent` (`ui/app.slint`) |
 | light or dark | colors above + widget style in `build.rs` (`fluent-light` / `fluent-dark`) |
-| body font | `Theme.font-family`: a system font with the same feel, or embed the site's font if its license allows (most Google Fonts: OFL). Put the `.ttf` in `ui/fonts/` and `import "fonts/Name.ttf";` at the top of `app.slint` |
+| body font | `Theme.font-family`, **embedded** in the binary (bundling rule): the site's font if its license allows (most Google Fonts are OFL; add the license to `packaging/licenses/`), otherwise an open font with the same feel. Put the `.ttf` files (regular + bold) in `ui/fonts/` and `import "fonts/Name-Regular.ttf";` at the top of `app.slint`; then the app looks the same on every machine. Use a system font only if nothing suitable may be shipped |
 | base size, title size, heading weight | `font-size`, `title-size`, `heading-weight` |
 | corner radius of cards/buttons, of images | `radius`, `image-radius` |
 | bordered cards vs flat | `card-border`, `card-bg` |

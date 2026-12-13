@@ -8,6 +8,8 @@ export struct ItemData {
     title: string,
     subtitle: string,
     meta: string,
+    // Longer text under the image (feed posts).
+    body: string,
     // Short label drawn on the image (duration, "NEW").
     badge: string,
     thumb: image,
@@ -22,7 +24,8 @@ export struct ItemData {
 
 // One row of the page list.
 // kind: 0 section header, 1 shelf (horizontal strip), 2 grid, 3 list row,
-//       4 detail header (title, subtitle, body, image), 5 message, 6 loading
+//       4 detail header (title, subtitle, body, image), 5 message, 6 loading,
+//       7 feed post (full width, image at its own aspect, body text)
 export struct RowData {
     kind: int,
     title: string,
@@ -34,6 +37,8 @@ export struct RowData {
     retry: bool,
     // Image height / width for this row's items (0.5625 = 16:9, 1 = square).
     aspect: float,
+    // Position in the rows model, reported back when the list creates the row.
+    row: int,
 }
 
 export struct NavData {
@@ -72,6 +77,9 @@ export global Theme {
     out property <length> gap: 12px;
     out property <length> list-row-height: 104px;
     out property <length> text-row-height: 76px;
+    // Feed posts: card width (image width + 24px padding) and tallest image.
+    out property <length> feed-width: 664px;
+    out property <length> feed-max-image-height: 1600px;
     // Layout: the site's navigation shape.
     out property <bool> top-nav: false;        // nav entries in the top bar instead of a sidebar
     out property <length> sidebar-width: 210px;
@@ -212,11 +220,90 @@ component ListRow inherits Rectangle {
     }
 }
 
+// A full-width post. Its texts are always present (empty when inactive), so
+// the row can size itself to the wrapped title and body.
+component PostRow inherits Rectangle {
+    in property <ItemData> item;
+    in property <float> aspect: 0.5625;
+    in property <bool> active;
+    callback open();
+    property <length> inner: self.width - 24px;
+    property <length> image-height: root.active && root.item.has-image
+        ? min(root.inner * root.aspect, Theme.feed-max-image-height) : 0px;
+    property <bool> has-body: root.active && root.item.body != "";
+    out property <length> content-height: (root.has-body ? p-body.y + p-body.height : p-image.y + root.image-height) + 14px;
+    accessible-role: button; // must be constant; inactive posts are hidden
+    accessible-label: root.item.title;
+    accessible-action-default => { root.open(); }
+    border-radius: Theme.radius;
+    border-width: Theme.card-border ? 1px : 0px;
+    border-color: Theme.border;
+    background: ta.has-hover ? Theme.hover : Theme.card-bg;
+    ta := TouchArea { enabled: root.active; mouse-cursor: pointer; clicked => { root.open(); } }
+    p-title := Text {
+        x: 12px;
+        y: 12px;
+        width: root.inner;
+        text: root.active ? root.item.title : "";
+        color: Theme.text;
+        font-size: 18px;
+        font-weight: Theme.heading-weight;
+        wrap: word-wrap;
+    }
+    p-meta := Text {
+        x: 12px;
+        y: p-title.y + p-title.height + 4px;
+        width: root.inner;
+        text: root.active ? root.item.subtitle + (root.item.meta != "" ? "  ·  " + root.item.meta : "") : "";
+        color: Theme.dim;
+        font-size: 12px;
+        overflow: elide;
+    }
+    p-image := Thumb {
+        x: 12px;
+        y: p-meta.y + p-meta.height + 10px;
+        width: root.inner;
+        height: root.image-height;
+        visible: root.image-height > 0;
+        item: root.item;
+    }
+    p-body := Text {
+        x: 12px;
+        y: p-image.y + root.image-height + (root.image-height > 0 ? 10px : 0px);
+        width: root.inner;
+        text: root.has-body ? root.item.body : "";
+        color: Theme.text;
+        font-size: Theme.title-size;
+        wrap: word-wrap;
+    }
+}
+
 component ContentRow inherits Rectangle {
     in property <RowData> data;
     callback open(int, int);
     callback open-in-browser();
     callback retry();
+    // The ListView created this row: Rust loads images around it.
+    callback shown(int);
+    // Also on data changes: the list may reuse a row for another item
+    // (e.g. the "Loading…" row becomes a post), which runs no `init`.
+    // Only when the row now shows another item, not on image updates.
+    // (The "Loading…" row and the post replacing it share a position, so
+    // the kind is compared too.)
+    property <int> shown-row: -1;
+    property <int> shown-kind: -1;
+    init => {
+        root.shown-row = root.data.row;
+        root.shown-kind = root.data.kind;
+        root.shown(root.data.row);
+    }
+    changed data => {
+        if (root.data.row != root.shown-row || root.data.kind != root.shown-kind) {
+            root.shown-row = root.data.row;
+            root.shown-kind = root.data.kind;
+            root.shown(root.data.row);
+        }
+    }
 
     property <int> grid-cols: max(1, floor((self.width + Theme.gap) / (Theme.card-width + Theme.gap)));
     property <length> grid-card-width: (self.width - (grid-cols - 1) * Theme.gap) / grid-cols;
@@ -232,6 +319,7 @@ component ContentRow inherits Rectangle {
         : data.kind == 3 ? (data.item.has-image ? Theme.list-row-height : Theme.text-row-height)
         : data.kind == 4 ? header-height
         : data.kind == 5 ? 120px
+        : data.kind == 7 ? post.content-height + Theme.gap
         : 64px;
 
     // 0: section header
@@ -344,6 +432,19 @@ component ContentRow inherits Rectangle {
         }
     }
 
+    // 7: feed post (always present so its height can be measured)
+    post := PostRow {
+        x: 0;
+        y: 0;
+        width: min(root.width, Theme.feed-width);
+        height: root.data.kind == 7 ? self.content-height : 0px;
+        visible: root.data.kind == 7;
+        active: root.data.kind == 7;
+        item: root.data.item;
+        aspect: root.data.aspect;
+        open => { root.open(root.data.section, root.data.item.index); }
+    }
+
     // 6: loading more
     if data.kind == 6: Text { text: "Loading…"; color: Theme.dim; }
 }
@@ -381,6 +482,7 @@ export component AppWindow inherits Window {
     callback search(string);
     callback open(int, int);
     callback load-more();
+    callback row-visible(int);
     callback open-in-browser();
     callback open-site();
 
@@ -554,6 +656,7 @@ export component AppWindow inherits Window {
                         open(s, i) => { root.open(s, i); }
                         open-in-browser => { root.open-in-browser(); }
                         retry => { root.reload(); }
+                        shown(i) => { root.row-visible(i); }
                     }
                 }
 

@@ -12,6 +12,7 @@ reference apps worth repeating.
 | `model.rs` | `Route`, `Page`, `Section`, `Item`, `Layout` |
 | `demo.rs` | Sample data in the same shapes, for `--demo` |
 | `thumbs.rs` | Image download → crop/scale to display size → disk cache, 4 workers, newest first |
+| `extras/mpv.rs` | Optional: video through libmpv (copy into `src/`) |
 | `config.rs` | JSON config in the OS config dir, atomic write, 0600 |
 | `ui/app.slint` | All UI: properties in, callbacks out |
 
@@ -44,7 +45,7 @@ without it. ureq timeouts (connect 10 s, body 30 s) bound every call.
   user actions with callbacks taking plain ints/strings (`open(section, index)`),
   never Rust objects.
 - The page is one `ListView` of `RowData` with a `kind` (header, shelf, grid,
-  list row, detail header, message, loading). Row heights are explicit per
+  list row, detail header, message, loading, feed post). Row heights are explicit per
   kind; a new kind needs a branch in `ContentRow` and a builder in `main.rs`.
 - To update one image, `set_row_data` on that item's model (section models
   for grids/shelves, the rows model for list rows); never rebuild the page,
@@ -59,13 +60,50 @@ without it. ureq timeouts (connect 10 s, body 30 s) bound every call.
   `Slider`, `Switch`.
 - `--demo` and a fake slow network (250 ms) keep loading states honest.
 
-Slint 1.19 notes: `ScrollView`/`ListView`/`Flickable` use `content-x/y`,
-`content-width/height` (`viewport-*` is deprecated). A wrapped `Text` that
-isn't in a layout sizes its height to its width, so the row can measure it.
-Children referenced by id can't be inside `if`. Edition 2024 reserves `gen`
-as a keyword (the template's counter is `epoch`). The ListView also checks for
-paging on `content-height`/`visible-height` changes, so a short first page that
-fits the window still loads the next part.
+The ListView also checks for paging on `content-height`/`visible-height`
+changes, so a short first page that fits the window still loads the next part.
+
+### Slint 1.19 gotchas
+
+- `ScrollView`/`ListView`/`Flickable` use `content-x/y`,
+  `content-width/height` (`viewport-*` is deprecated).
+- A wrapped `Text` that isn't in a layout sizes its height to its width, so
+  a row can measure it. Children referenced by id can't be inside `if`: keep
+  measured texts always present and empty them when unused (see `PostRow`).
+- The same goes for inputs read from a handler (a dialog's `LineEdit`s read
+  by its "Sign in" button): keep them always present and hide the dialog
+  with `visible`/`height: 0px` instead of `if`.
+- Names clash with built-ins: a callback can't be called `visible`, and
+  `accessible-role: tab;` fails if the component has a property named `tab`
+  ("Cannot convert int to AccessibleRole"); rename the property.
+- `accessible-role` must be a constant (no `cond ? button : none`).
+- A ListView reuses row instances: `init` runs once per instance, not per
+  item. Use `changed data` (comparing a stored id) for "this row now shows
+  item N" logic, as `ContentRow` does.
+- Edition 2024 reserves `gen` as a keyword (the template's counter is
+  `epoch`).
+
+## Images and memory
+
+- **One primitive:** `App::load_image(url, size, done)` downloads (or takes
+  from the disk and decoded caches) an image at `size` logical pixels and
+  calls `done(&app, image)` on the UI thread. `done` may hold `Rc` state
+  (it waits in a thread-local table). The caller decides staleness: capture
+  the epoch of whatever owns the image (the page's `epoch`, a side pane's
+  own epoch, a dialog's) and compare it in `done`. A pane with its own
+  lifetime gets its own epoch; sharing the page's makes images land in the
+  wrong place.
+- **Crop rules** (`thumbs.rs`): `request(w, h)` crops to `w:h`, centered for
+  wide targets and from the top for tall ones (long images keep their
+  caption); pass the image's own aspect to get it uncropped. Downloads are
+  capped at 16 MiB.
+- **Load late, release early:** list and feed rows register their image
+  (`lazy_image`); it loads when the ListView shows the row (`row-visible`),
+  and rows more than `KEEP_ROWS` away get their image cleared. Grids and
+  shelves (one row holding many items) load with their row.
+- **Bounded decoded cache:** `images` is a back-navigation convenience with
+  a byte budget (`MAX_DECODED_BYTES`); the disk cache is the real cache.
+- Check it: scroll 20+ pages and watch RSS level off (SKILL.md step 13).
 
 ## Window
 
@@ -96,10 +134,14 @@ fits the window still loads the next part.
 - **Tabs** (video app): each tab is a stack of views; restore open tabs and
   positions on the next start.
 - **Images at display size**: the loader crops to the target aspect ratio and
-  scales to physical pixels; the UI never holds more pixels than it draws.
-  Decoded `Image`s are also kept in a `HashMap` for instant back navigation.
-- **Helpers downloaded at run time** (yt-dlp, Deno) into the data dir,
-  checksum-verified (`sha256.rs`, `unzip.rs`), updated in the background.
+  scales to physical pixels; the UI never holds more pixels than it draws
+  (see "Images and memory").
+- **Menus read from the site**: categories and navigation come from the
+  pages the app already loads (they differ signed in and out), with a
+  built-in list only as the fallback.
+- **Helpers and libraries shipped in the package**, checksum-verified at
+  package time (see the bundling rule); optional self-update at run time for
+  tools the site keeps breaking.
 - **Shared player across tabs/views**, owned by `App`, with the "now playing"
   view separate from the page stack.
 - **Status line** for background work ("Downloading helpers…").

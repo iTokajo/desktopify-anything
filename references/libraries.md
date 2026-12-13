@@ -23,7 +23,7 @@ when a feature needs them.
 | Need | Crate | Version | Notes |
 |---|---|---|---|
 | Media keys, Now Playing / SMTC / MPRIS | `souvlaki` | 0.9 | Needs the HWND on Windows (get it via `WinitWindowAccessor` after the window shows) |
-| Video playback | libmpv via `libloading` | 0.8 | Load `libmpv` at run time (no link-time dep); software render API on its own thread → `Image::from_rgba8`. Bundle the dylib on macOS with `dylibbundler` |
+| Video playback | libmpv via `libloading` | 0.8 | Load `libmpv` at run time (no link-time dep); software render API on its own thread → `Image::from_rgba8`. Template: `extras/mpv.rs`. Bundle libmpv on every platform (packaging.md) |
 | Audio output | `cpal` | 0.18 | |
 | Audio decoding | `symphonia` | 0.6 | `default-features = false`, pick codecs (`aac`, `isomp4`, `opt-simd`) |
 | Resampling | `rubato` | 5 | |

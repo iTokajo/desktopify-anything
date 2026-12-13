@@ -52,6 +52,9 @@ pub enum Layout {
     Shelf,
     /// One item per row: image on the left, text on the right.
     List,
+    /// Full-width posts (Reddit, 9GAG, forums, blogs): title, meta, the image at
+    /// its own shape (`Item::image_aspect`), then body text.
+    Feed,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -67,6 +70,10 @@ pub struct Item {
     pub badge: String,
     /// Image URL, or empty for text-only items (no image box is drawn).
     pub image: String,
+    /// This item's own image height / width, for `Layout::Feed` (0 = the section's).
+    pub image_aspect: f32,
+    /// Longer text shown under the image in `Layout::Feed`.
+    pub body: String,
     /// The item on the website.
     pub web_url: String,
 }

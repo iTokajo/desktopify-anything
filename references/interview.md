@@ -58,8 +58,9 @@ and say which defaults you used.
   site's links in the app.
 
 **Identity**
-- App name: offer 2–3 original names (never the site's trademark), plus
-  "Other".
+- App name: if the user already chose one, use it; if it is close to the
+  site's brand, mention the trademark risk once and move on. Otherwise
+  offer 2–3 original names (not the site's trademark), plus "Other".
 - Icon: a monogram in the accent color, or a described motif.
 
 Defaults when the user doesn't care (or said "just build it"): the site's
@@ -70,8 +71,9 @@ icon.
 
 ## 3. Proposal
 
-Write `docs/plan.md` in the project folder; if it isn't created yet, write
-it in the scratchpad and copy it in after scaffolding. It contains:
+Write `docs/plan.md` in the project folder. Scaffold as soon as the name is
+known (it doesn't depend on any other decision), so the plan, mockups and
+notes live in the project from the start. It contains:
 
 1. **Summary**: one paragraph on what the app is and who it is for.
 2. **Screens**: each screen with its route, layout (grid, shelf, list,
@@ -82,7 +84,8 @@ it in the scratchpad and copy it in after scaffolding. It contains:
    density, light/dark) and the site components carried over.
 5. **Differences from the site**: what's hidden, what's changed, what's
    added.
-6. **Desktop integration** chosen.
+6. **Desktop integration** chosen, and **what gets bundled** (libraries,
+   fonts, helper tools) with their licenses.
 7. **Not included**: with reasons (browser-only, not possible, later).
 8. **Milestones**: M1 = the smallest app worth using (usually browse +
    item page + search, themed); M2 = sign-in and personal sections; M3 =
@@ -98,10 +101,22 @@ render (sidebar or top tabs, top bar, rows of grids, shelves, lists, detail
 header, plus any custom view the plan adds), so the approved design is one
 the app can match.
 
-How to show them, in order of preference:
-- an inline visual or artifact, if the session has one;
-- otherwise one HTML file per screen in `docs/mockups/`, opened in the
-  browser pane and screenshotted, with the paths given to the user.
+Write one HTML file per screen in `docs/mockups/` (fixed 1280×800 body,
+the captured palette and fonts) and render each to a PNG next to it with
+headless Chrome:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --hide-scrollbars --window-size=1280,800 \
+  --screenshot="$PWD/docs/mockups/1-feed.png" "file://$PWD/docs/mockups/1-feed.html"
+```
+
+(On Linux: `google-chrome` or `chromium`.) Show the user the PNG paths (and
+look at them yourself with Read before showing). Inline chat widgets are too
+narrow and are themed by the host, and the built-in browser pane refuses
+page tools on `file://` tabs. Without Chrome, serve the folder with
+`python3 -m http.server` and screenshot `http://localhost:<port>/…` in the
+browser pane.
 
 Keep the HTML mockups in the repo: they are the reference the finished app is
 compared against (with the site's screenshots).

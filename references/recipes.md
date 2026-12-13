@@ -36,6 +36,18 @@ For official APIs without a device flow: bind `127.0.0.1:0`, open
 (PKCE S256), accept one HTTP request with `std::net::TcpListener`, answer a
 tiny "You can close this tab" page, exchange the code. No web framework needed.
 
+### Form login (site's own login call)
+
+When recon found a plain login request (login + password, no captcha
+token): a native dialog with the site's own wording, which POSTs exactly what
+the site's JS sends (same headers, CSRF token from the page if it uses one)
+and keeps only the session cookies from `Set-Cookie`. Handle the steps the
+site has: a 2FA code step, a "new device, check your e-mail" notice, and the
+site's own error text (wrong password, rate limit) shown in the dialog. The
+password lives only in the dialog's field and the one request; never save
+or log it. Test it with the user's real account, and give a `--demo` path
+(any login works; a magic password shows the 2FA step) for UI work.
+
 ### Cookie session
 
 When the site has only cookie auth: document how the user copies the needed
@@ -44,6 +56,17 @@ field per cookie, or a pasted `name=value; …` header). Store them in
 `Config.session`, send them as a `Cookie` header, and keep the cookie jar
 updated from `Set-Cookie` if the site rotates them. Warn that signing out
 in the browser may invalidate them. Never automate past captchas or 2FA.
+
+### When sign-in seems to need a browser
+
+If the login call truly needs a captcha token or a JS challenge, the options
+in order are: (1) cookie paste (above); (2) the site's OAuth with the
+system-browser loopback flow, if it has OAuth; (3) only with the user's
+explicit OK, a **login-only** system webview (`WKWebView` via `objc2` on
+macOS, WebView2 on Windows, WebKitGTK on Linux) that shows the site's login
+page, reads the session cookies once signed in, and closes. It is the one
+exception to "no webview": never for browsing, and say so plainly when
+offering it.
 
 ### Build-time secrets (OAuth client ids, API keys)
 
@@ -65,13 +88,14 @@ position on play/pause/seek. Failures only log; the app works without it.
 
 ## Video playback (libmpv)
 
-Load libmpv at run time with `libloading` (look next to the executable, in
-`Contents/Frameworks` on macOS, then system paths), so the app still opens and
-browses without it and says what's missing. Use mpv's software render API on
-its own thread at the size the video is shown; hand frames to Slint as
-`Image::from_rgba8` with the newest-frame-only slot described in
-architecture.md. Stream URLs from sites that need it come from yt-dlp,
-downloaded at run time (see "Run-time helpers").
+Copy `template/extras/mpv.rs` and follow `template/extras/README.md` (about
+150 lines of wiring in a shipped app). It loads libmpv at run time with
+`libloading`, from the package first (`Contents/Frameworks`, `lib/`, next to
+the `.exe`), renders with mpv's software render API on its own thread at the
+size the video is shown, and hands frames to Slint with the newest-frame-only
+slot. **Bundle libmpv** on every platform (packaging.md); a system copy is
+only the fallback for development. Stream URLs that need resolving come
+from yt-dlp (see "Bundled helpers").
 
 ## Audio playback (cpal + symphonia)
 
@@ -98,7 +122,7 @@ Don't notify for the chat or item the user is looking at, or muted ones.
 ## Tray / run in background
 
 Only for apps that must keep running with the window closed (messaging). Use
-`tray-icon` + `muda` menus; on close, hide the window instead of quitting when
+`tray-icon` + `muda` menus (tray icons compiled in with `include_bytes!`); on close, hide the window instead of quitting when
 the user chose "Keep running". Start with `--hidden` for login items.
 
 ## Local cache (SQLite)
@@ -109,13 +133,17 @@ For instant start-up with lots of data: `rusqlite` with `bundled`, file 0600,
 thread receives snapshots over `mpsc`; the UI never waits for it. Bound it
 (e.g. 150 chats × 40 messages). Never store cookies or keys there.
 
-## Run-time helpers (yt-dlp and similar)
+## Bundled helpers (yt-dlp and similar)
 
-When a site needs a big external tool, don't bundle it: download it on first
-use from its official GitHub release into `app_dir()/bin`, verify the SHA-256
-published with the release, unpack (`flate2` + a small `unzip.rs`), mark
-executable, check for updates in the background at most daily, and report
-progress in the status line.
+When a site needs an external tool, **ship it in the package** (bundling
+rule): download the platform's build from its official release at package
+time, verify the SHA-256 published with the release, and put it next to the
+binary (`Contents/MacOS`, the Windows folder, Linux `bin/`), with its
+license in `packaging/licenses/`. The app finds it with
+`std::env::current_exe()`. Tools that the site keeps breaking (yt-dlp) may
+also update themselves at run time into `app_dir()/bin` (checksum-verified,
+at most daily, progress in the status line), but the bundled copy is what
+the app starts with, so it works offline and on first launch.
 
 ## Clipboard
 

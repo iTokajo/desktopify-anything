@@ -18,8 +18,9 @@ use serde_json::Value;
 pub const SITE_URL: &str = "__SITE_URL__";
 
 /// Sidebar entries: (label, route key, SVG path of a 24x24 icon).
-pub const NAV: [(&str, &str, &str); 3] = [
+pub const NAV: [(&str, &str, &str); 4] = [
     ("Home", "home", "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"),
+    ("Feed", "feed", "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"),
     ("Popular", "popular", "M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"),
     ("Saved", "saved", "M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"),
 ];

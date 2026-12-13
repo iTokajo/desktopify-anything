@@ -24,13 +24,18 @@ Say "just build it" to skip the questions; you still get the proposal to approve
 - A UI themed after the site: design tokens for colors, fonts, radii and density, top-tab or sidebar
   navigation, and light or dark widget styles
 - Native window with navigation, search, back stack with cached pages, and infinite scroll
-- Grid, shelf and list layouts with per-section image shapes; text-only rows for posts and links
+- Grid, shelf, list and full-width post-feed layouts; images at each item's own shape; text-only rows
+- Images load when their row appears and are released far off screen, so memory levels off on endless feeds
 - Detail pages with an "Open in browser" fallback
 - Image downloader that crops and scales to display size, with a disk cache
 - Settings and sign-in stored locally (atomic writes, readable only by the user)
 - `--demo` mode with sample data, for UI work and screenshots without network or account
 - Transparent title bar on macOS, embedded icon on Windows, accessible controls
-- Scripts for a macOS `.app`, Linux and Windows builds in Docker, and release archives
+- Self-contained packages: native libraries (e.g. libmpv for video) bundled into the macOS `.app`, the Linux
+  `lib/` folder and next to the Windows `.exe`, fonts compiled in, third-party licenses included
+- Scripts for a macOS `.app`, Linux and Windows builds in Docker, release archives, and a dev wrapper app for
+  automated UI testing
+- An optional, tested video module (`template/extras/mpv.rs`)
 
 The stack is Rust (edition 2024), Slint 1.19 with the software renderer, blocking `ureq` on plain threads (no
 async runtime), `serde_json`, `image` and `dirs`. See [references/libraries.md](references/libraries.md).

@@ -10,6 +10,7 @@ Native desktop client for __SITE_URL__ in Rust + Slint (software renderer). Made
 - `src/main.rs`: `App` (UI thread, Rc/RefCell) + `Ctx` (Arc, shared with worker threads), back stack, rendering rows.
 - `src/demo.rs`: sample data for `--demo`. Keep it in step with new UI.
 - `src/thumbs.rs`: image download + disk cache + crop/resize to display size.
+- `extras/`: optional tested modules (`mpv.rs` video), copied into `src/` when needed.
 - `src/config.rs`: JSON settings, atomic writes, 0600.
 - `ui/app.slint`: all UI. Row kinds/heights are a contract with `main.rs`.
 
@@ -24,3 +25,10 @@ Native desktop client for __SITE_URL__ in Rust + Slint (software renderer). Made
 - No async runtime, no webview. New dependencies only when the std library + ureq can't do it.
 - After every change: `cargo build`, `cargo test`, and run `--demo`; check the screen.
 - Secrets (OAuth clients, API keys, cookies) never go in git; see `.gitignore` and `build.rs`.
+- Bundle everything the app needs into the package (libraries, fonts, helpers) with their
+  licenses in `packaging/licenses/`; nothing may come from Homebrew or the user's system.
+- Images: use `App::load_image` and check the owner's epoch in the callback; rows load
+  images lazily (`lazy_image`) and memory must level off over long scrolls.
+- Every clickable element gets `accessible-role` + `accessible-action-default`.
+- Test with `scripts/dev-app.sh --demo` (computer use sees it as `__BUNDLE_ID__.dev`).
+- User-Agent: app name and version only.

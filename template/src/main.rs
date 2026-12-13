@@ -50,7 +50,28 @@ struct App {
     /// Item models of grid and shelf sections, by section index.
     section_models: RefCell<Vec<Option<Rc<VecModel<ItemData>>>>>,
     /// Decoded images by (url, width, height), so going back is instant.
+    /// Bounded: cleared past `MAX_DECODED_BYTES` (the disk cache still has them).
     images: RefCell<HashMap<(String, u32, u32), Image>>,
+    images_bytes: Cell<usize>,
+    /// Images of list and feed rows, by row position. They load when the row
+    /// is created by the ListView (`row_visible`) and are dropped again when
+    /// the user has scrolled far away, so a long scroll doesn't hold every
+    /// image in memory.
+    row_images: RefCell<Vec<Option<(String, (f32, f32))>>>,
+    /// Rows whose image is currently loaded (or loading).
+    loaded_rows: RefCell<std::collections::BTreeSet<usize>>,
+}
+
+/// Image callbacks waiting for the loader. They hold `Rc` state, so they stay
+/// on the UI thread and are found again by id when the file is ready.
+#[derive(Default)]
+struct Pending {
+    next: u64,
+    callbacks: HashMap<u64, Box<dyn FnOnce(&Rc<App>, Image)>>,
+}
+
+thread_local! {
+    static PENDING: RefCell<Pending> = RefCell::new(Pending::default());
 }
 
 thread_local! {
@@ -72,6 +93,14 @@ const CARD_WIDTH: f32 = 260.0;
 const LIST_HEIGHT: f32 = 90.0;
 const HEADER_WIDTH: f32 = 480.0;
 const DEFAULT_ASPECT: f32 = 9.0 / 16.0;
+/// Width posts in `Layout::Feed` are drawn at (Theme.feed-width in ui/app.slint).
+const FEED_WIDTH: f32 = 640.0; // = Theme.feed-width - 24px padding
+/// Tallest image a feed post shows; taller ones are cut from the top down.
+const FEED_MAX_IMAGE_HEIGHT: f32 = 1600.0;
+/// Rows around the visible one whose images stay loaded.
+const KEEP_ROWS: usize = 8;
+/// Decoded-image cache budget (RGBA bytes); the disk cache has the rest.
+const MAX_DECODED_BYTES: usize = 96 << 20;
 
 fn aspect(sec: &model::Section) -> f32 {
     if sec.image_aspect > 0.0 { sec.image_aspect } else { DEFAULT_ASPECT }
@@ -86,6 +115,7 @@ fn item_data(it: &model::Item, index: usize) -> ItemData {
         title: it.title.as_str().into(),
         subtitle: it.subtitle.as_str().into(),
         meta: it.meta.as_str().into(),
+        body: it.body.as_str().into(),
         badge: it.badge.as_str().into(),
         thumb: Image::default(),
         has_thumb: false,
@@ -230,7 +260,7 @@ impl App {
             (v.route.clone(), token)
         };
         self.loading_more.set(true);
-        self.rows.borrow().push(row(6));
+        self.push_row(row(6));
         let (ctx, epoch) = (self.ctx.clone(), self.epoch.get());
         std::thread::spawn(move || {
             let result = ctx.api.page(&route, Some(&token));
@@ -297,6 +327,16 @@ impl App {
         self.ui().set_rows(ModelRc::from(model.clone()));
         *self.rows.borrow_mut() = model;
         self.section_models.borrow_mut().clear();
+        self.row_images.borrow_mut().clear();
+        self.loaded_rows.borrow_mut().clear();
+    }
+
+    /// Pushes a row and returns its position.
+    fn push_row(&self, mut r: RowData) -> usize {
+        let rows = self.rows.borrow().clone();
+        r.row = rows.row_count() as i32;
+        rows.push(r);
+        rows.row_count() - 1
     }
 
     /// Builds the rows for the page on top of the stack.
@@ -313,24 +353,20 @@ impl App {
             hdr.item.subtitle = page.subtitle.as_str().into();
             hdr.section = -1;
             hdr.item.has_image = !page.image.is_empty();
-            self.rows.borrow().push(hdr);
-            if !page.image.is_empty() {
-                let pos = self.rows.borrow().row_count() - 1;
-                self.request_image(page.image.clone(), (HEADER_WIDTH, HEADER_WIDTH * DEFAULT_ASPECT), Target::Row(pos));
-            }
+            let pos = self.push_row(hdr);
+            self.request_image(page.image.clone(), (HEADER_WIDTH, HEADER_WIDTH * DEFAULT_ASPECT), Target::Row(pos));
         }
         for (s, sec) in page.sections.iter().enumerate() {
             self.add_section(s, sec);
         }
         if page.sections.iter().all(|s| s.items.is_empty()) && page.body.is_empty() {
-            self.rows.borrow().push(message_row("Nothing here yet.", false));
+            self.push_row(message_row("Nothing here yet.", false));
         }
     }
 
     fn add_section(self: &Rc<Self>, s: usize, sec: &model::Section) {
-        let rows = self.rows.borrow().clone();
         if !sec.title.is_empty() {
-            rows.push(RowData { title: sec.title.as_str().into(), section: s as i32, ..row(0) });
+            self.push_row(RowData { title: sec.title.as_str().into(), section: s as i32, ..row(0) });
         }
         {
             let mut models = self.section_models.borrow_mut();
@@ -343,19 +379,20 @@ impl App {
                 let model = Rc::new(VecModel::<ItemData>::default());
                 self.section_models.borrow_mut()[s] = Some(model.clone());
                 let kind = if sec.layout == Layout::Grid { 2 } else { 1 };
-                rows.push(RowData { items: ModelRc::from(model), section: s as i32, aspect: aspect(sec), ..row(kind) });
+                self.push_row(RowData { items: ModelRc::from(model), section: s as i32, aspect: aspect(sec), ..row(kind) });
                 self.append_items(s, 0, &sec.items);
             }
-            Layout::List => self.append_items(s, 0, &sec.items),
+            Layout::List | Layout::Feed => self.append_items(s, 0, &sec.items),
         }
     }
 
     /// Adds `items` (which start at `start` in section `s`) to what is shown.
     fn append_items(self: &Rc<Self>, s: usize, start: usize, items: &[model::Item]) {
         let model = self.section_models.borrow().get(s).cloned().flatten();
-        let a = {
+        let (a, layout) = {
             let stack = self.stack.borrow();
-            stack.last().and_then(|v| v.page.as_ref()).and_then(|p| p.sections.get(s)).map_or(DEFAULT_ASPECT, aspect)
+            let sec = stack.last().and_then(|v| v.page.as_ref()).and_then(|p| p.sections.get(s));
+            (sec.map_or(DEFAULT_ASPECT, aspect), sec.map_or(Layout::List, |x| x.layout))
         };
         for (k, it) in items.iter().enumerate() {
             let index = start + k;
@@ -365,11 +402,16 @@ impl App {
                     m.push(d);
                     self.request_image(it.image.clone(), (CARD_WIDTH, CARD_WIDTH * a), Target::Item(s, index));
                 }
+                None if layout == Layout::Feed => {
+                    let ia = if it.image_aspect > 0.0 { it.image_aspect } else { a };
+                    let pos = self.push_row(RowData { item: d, section: s as i32, aspect: ia, ..row(7) });
+                    let size = (FEED_WIDTH, (FEED_WIDTH * ia).min(FEED_MAX_IMAGE_HEIGHT));
+                    self.lazy_image(pos, it.image.clone(), size);
+                }
                 None => {
-                    let rows = self.rows.borrow().clone();
-                    rows.push(RowData { item: d, section: s as i32, aspect: a, ..row(3) });
+                    let pos = self.push_row(RowData { item: d, section: s as i32, aspect: a, ..row(3) });
                     let size = ((LIST_HEIGHT / a).clamp(LIST_HEIGHT, 160.0), LIST_HEIGHT);
-                    self.request_image(it.image.clone(), size, Target::Row(rows.row_count() - 1));
+                    self.lazy_image(pos, it.image.clone(), size);
                 }
             }
         }
@@ -377,7 +419,12 @@ impl App {
 
     // ------------------------------------------------------------ images
 
-    fn request_image(self: &Rc<Self>, url: String, size: (f32, f32), target: Target) {
+    /// Downloads (or takes from the caches) an image at `size` logical pixels
+    /// and calls `done` with it on the UI thread. `done` decides whether the
+    /// result is still wanted: capture the epoch of whatever owns the image
+    /// (the page, a side pane, a dialog) and compare it there. Pass the
+    /// image's own aspect in `size` to get it uncropped.
+    fn load_image(self: &Rc<Self>, url: String, size: (f32, f32), done: impl FnOnce(&Rc<App>, Image) + 'static) {
         // `demo:` images are placeholders: the letter tile stays.
         if url.is_empty() || url.starts_with("demo:") {
             return;
@@ -385,37 +432,105 @@ impl App {
         let scale = self.scale();
         let (w, h) = ((size.0 * scale) as u32, (size.1 * scale) as u32);
         if let Some(img) = self.images.borrow().get(&(url.clone(), w, h)).cloned() {
-            self.set_image(target, img);
+            done(self, img);
             return;
         }
-        let epoch = self.epoch.get();
+        let id = PENDING.with(|p| {
+            let mut p = p.borrow_mut();
+            p.next += 1;
+            let id = p.next;
+            p.callbacks.insert(id, Box::new(done));
+            id
+        });
         self.ctx.thumbs.request(url.clone(), w, h, move |path| {
             with_app(move |app| {
-                if epoch != app.epoch.get() {
-                    return;
-                }
+                let Some(cb) = PENDING.with(|p| p.borrow_mut().callbacks.remove(&id)) else { return };
                 let Ok(img) = Image::load_from_path(&path) else { return };
-                app.images.borrow_mut().insert((url, w, h), img.clone());
-                app.set_image(target, img);
+                let size = img.size();
+                let bytes = (size.width * size.height * 4) as usize;
+                let mut images = app.images.borrow_mut();
+                if app.images_bytes.get() + bytes > MAX_DECODED_BYTES {
+                    images.clear();
+                    app.images_bytes.set(0);
+                }
+                images.insert((url, w, h), img.clone());
+                app.images_bytes.set(app.images_bytes.get() + bytes);
+                drop(images);
+                cb(app, img);
             });
         });
     }
 
-    fn set_image(&self, target: Target, img: Image) {
+    /// An image for the current page, dropped if the page changed meanwhile.
+    fn request_image(self: &Rc<Self>, url: String, size: (f32, f32), target: Target) {
+        let epoch = self.epoch.get();
+        self.load_image(url, size, move |app, img| {
+            if epoch == app.epoch.get() {
+                app.set_image(target, Some(img));
+            }
+        });
+    }
+
+    /// Registers a row's image to load when the row shows up. The first rows
+    /// load right away, since the list creates them before any scroll.
+    fn lazy_image(self: &Rc<Self>, pos: usize, url: String, size: (f32, f32)) {
+        if url.is_empty() {
+            return;
+        }
+        {
+            let mut ri = self.row_images.borrow_mut();
+            if ri.len() <= pos {
+                ri.resize(pos + 1, None);
+            }
+            ri[pos] = Some((url, size));
+        }
+        if pos < 8 {
+            self.load_row(pos);
+        }
+    }
+
+    fn load_row(self: &Rc<Self>, pos: usize) {
+        let Some((url, size)) = self.row_images.borrow().get(pos).cloned().flatten() else { return };
+        if self.loaded_rows.borrow_mut().insert(pos) {
+            self.request_image(url, size, Target::Row(pos));
+        }
+    }
+
+    /// The ListView created row `pos` (it is on or near the screen): load the
+    /// images around it and release the ones far away. They come back from
+    /// the disk cache when the user scrolls back.
+    fn row_visible(self: &Rc<Self>, pos: usize) {
+        let n = self.row_images.borrow().len();
+        for i in pos.saturating_sub(3)..(pos + 6).min(n) {
+            self.load_row(i);
+        }
+        let far: Vec<usize> =
+            self.loaded_rows.borrow().iter().copied().filter(|&i| i + KEEP_ROWS < pos || i > pos + KEEP_ROWS).collect();
+        for i in far {
+            self.loaded_rows.borrow_mut().remove(&i);
+            self.set_image(Target::Row(i), None);
+        }
+    }
+
+    fn set_image(&self, target: Target, img: Option<Image>) {
+        let has = img.is_some();
+        let img = img.unwrap_or_default();
         match target {
             Target::Item(s, i) => {
                 let Some(m) = self.section_models.borrow().get(s).cloned().flatten() else { return };
                 if let Some(mut d) = m.row_data(i) {
                     d.thumb = img;
-                    d.has_thumb = true;
+                    d.has_thumb = has;
                     m.set_row_data(i, d);
                 }
             }
             Target::Row(pos) => {
                 let rows = self.rows.borrow().clone();
-                if let Some(mut r) = rows.row_data(pos) {
+                if let Some(mut r) = rows.row_data(pos)
+                    && (has || r.item.has_thumb)
+                {
                     r.item.thumb = img;
-                    r.item.has_thumb = true;
+                    r.item.has_thumb = has;
                     rows.set_row_data(pos, r);
                 }
             }
@@ -516,6 +631,9 @@ fn main() -> anyhow::Result<()> {
         rows: RefCell::new(Rc::new(VecModel::default())),
         section_models: RefCell::new(Vec::new()),
         images: RefCell::new(HashMap::new()),
+        images_bytes: Cell::new(0),
+        row_images: RefCell::new(Vec::new()),
+        loaded_rows: RefCell::new(Default::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
 
@@ -536,6 +654,7 @@ fn main() -> anyhow::Result<()> {
     cb!(on_search, |a, q| a.search(q.to_string()));
     cb!(on_open, |a, s, i| a.open(s as usize, i as usize));
     cb!(on_load_more, |a| a.load_more());
+    cb!(on_row_visible, |a, i| a.row_visible(i as usize));
     cb!(on_open_in_browser, |a| open_url(&a.current_web_url()));
     cb!(on_open_site, |_a| open_url(api::SITE_URL));
     cb!(on_toggle_maximize, |a| {

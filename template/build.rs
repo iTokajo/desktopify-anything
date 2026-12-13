@@ -14,6 +14,12 @@ fn main() {
         }
     }
 
+    // Linux: look for bundled shared libraries in `lib/` next to the binary
+    // (scripts/package.sh puts them there).
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/lib");
+    }
+
     // Widget style for LineEdit/Button/ListView scrollbars: match the site's
     // scheme ("fluent-dark" or "fluent-light"; also "cupertino-*", "material-*",
     // "cosmic-*" if they fit the site better). Keep in step with Theme in app.slint.

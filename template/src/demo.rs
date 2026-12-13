@@ -36,6 +36,7 @@ fn product(n: usize) -> Item {
         badge: format!("${}", (n * 13) % 90 + 9),
         image: img(n),
         web_url: web(n),
+        ..Default::default()
     }
 }
 
@@ -48,6 +49,7 @@ fn article(n: usize) -> Item {
         badge: if n % 5 == 0 { "NEW".into() } else { String::new() },
         image: img(n),
         web_url: web(n),
+        ..Default::default()
     }
 }
 
@@ -61,6 +63,27 @@ fn post(n: usize) -> Item {
         badge: String::new(),
         image: String::new(),
         web_url: web(n),
+        ..Default::default()
+    }
+}
+
+/// A full-width post with its own image shape, like on a meme site or a forum.
+fn feed_post(n: usize) -> Item {
+    const ASPECTS: [f32; 6] = [0.5625, 1.0, 1.35, 0.75, 1.9, 0.5];
+    Item {
+        id: format!("article-{}", n + 500),
+        title: format!("{} {} appreciation post", w(n * 3), w(n + 7)),
+        subtitle: format!("{} · {} points", PEOPLE[(n + 2) % PEOPLE.len()], (n * 53) % 900 + 12),
+        meta: format!("{} comments · {} hours ago", (n * 11) % 140, n % 23 + 1),
+        badge: if n % 3 == 0 { "GIF".into() } else { String::new() },
+        image: if n % 5 == 4 { String::new() } else { img(n + 500) },
+        image_aspect: ASPECTS[n % ASPECTS.len()],
+        body: if n % 2 == 0 {
+            "Some posts have text under the image. It wraps to the width of the post and the row grows with it.".into()
+        } else {
+            String::new()
+        },
+        web_url: web(n + 500),
     }
 }
 
@@ -93,6 +116,12 @@ pub fn page(route: &Route, continuation: Option<&str>) -> Page {
             title: "Popular".into(),
             sections: vec![section("", Layout::List, 0.0, (part * 15..part * 15 + 15).map(post).collect())],
             continuation: next(4),
+            ..Default::default()
+        },
+        Route::Nav(key) if key == "feed" => Page {
+            title: "Feed".into(),
+            sections: vec![section("", Layout::Feed, 0.0, (part * 8..part * 8 + 8).map(feed_post).collect())],
+            continuation: next(5),
             ..Default::default()
         },
         Route::Nav(_) => Page {
